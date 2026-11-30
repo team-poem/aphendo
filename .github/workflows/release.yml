@@ -64,13 +64,32 @@ jobs:
           sudo apt-get install -y nsis lld llvm clang
           cargo install --locked cargo-xwin
 
-      # The team's self-hosted pool, since hosted minutes are not budgeted. Install only what is missing.
+      # The team's self-hosted pool has no sudo, so LLVM and NSIS are unpacked under $HOME and kept for later runs.
       - name: Install Windows cross-compilation tools (poem-arm64)
         if: inputs.runner == 'poem-arm64'
         run: |
-          missing=""
-          for t in makensis clang lld llvm-rc; do command -v "$t" >/dev/null || missing=1; done
-          if [ -n "$missing" ]; then sudo -n apt-get update && sudo -n apt-get install -y nsis lld llvm clang; fi
+          set -euo pipefail
+          t="$HOME/.cache/aphendo-xtools"
+          mkdir -p "$t"
+          llvm="$t/clang+llvm-18.1.8-aarch64-linux-gnu"
+          if [ ! -x "$llvm/bin/clang-cl" ]; then
+            curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8/clang%2Bllvm-18.1.8-aarch64-linux-gnu.tar.xz" \
+              | tar -xJ -C "$t" --wildcards '*/bin/clang*' '*/bin/lld*' '*/bin/ld.lld' '*/bin/llvm-lib' '*/bin/llvm-ar' '*/bin/llvm-rc' '*/bin/llvm-dlltool' '*/bin/llvm-ranlib' '*/lib/clang/*'
+          fi
+          nsis="$t/nsis-3.08"
+          if [ ! -x "$nsis/usr/bin/makensis" ]; then
+            for p in nsis_3.08-3+deb12u1_arm64 nsis-common_3.08-3+deb12u1_all; do
+              curl -fsSLo "$t/$p.deb" "https://deb.debian.org/debian/pool/main/n/nsis/$p.deb"
+              dpkg-deb -x "$t/$p.deb" "$nsis"
+            done
+          fi
+          echo "$llvm/bin" >> "$GITHUB_PATH"
+          echo "$nsis/usr/bin" >> "$GITHUB_PATH"
+          echo "NSISDIR=$nsis/usr/share/nsis" >> "$GITHUB_ENV"
+          "$llvm/bin/clang-cl" --version
+          "$llvm/bin/lld-link" --version
+          printf 'OutFile "%s/smoke.exe"\nSection\nSectionEnd\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/smoke.nsi"
+          NSISDIR="$nsis/usr/share/nsis" "$nsis/usr/bin/makensis" -V2 "$RUNNER_TEMP/smoke.nsi"
           command -v cargo-xwin >/dev/null || cargo install --locked cargo-xwin
 
       - name: Build signed Windows installer
