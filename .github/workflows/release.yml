@@ -15,10 +15,11 @@ on:
         options:
           - windows-latest
           - ubuntu-24.04
+          - poem-macos
 
 jobs:
   release:
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner == 'poem-macos' && fromJSON('["self-hosted", "poem-macos"]') || inputs.runner }}
     permissions:
       contents: write
     env:
@@ -63,12 +64,21 @@ jobs:
           sudo apt-get install -y nsis lld llvm clang
           cargo install --locked cargo-xwin
 
+      # Same cross-build as scripts/release.sh on a Mac; llvm is keg-only, so its bin goes on PATH.
+      - name: Install Windows cross-compilation tools (macOS)
+        if: inputs.runner == 'poem-macos'
+        run: |
+          brew list nsis >/dev/null 2>&1 || brew install nsis
+          brew list llvm >/dev/null 2>&1 || brew install llvm
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          command -v cargo-xwin >/dev/null || cargo install --locked cargo-xwin
+
       - name: Build signed Windows installer
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           XWIN_ACCEPT_LICENSE: '1'
-        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis ${{ inputs.runner == 'ubuntu-24.04' && '--runner cargo-xwin' || '' }} -- --locked
+        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis ${{ inputs.runner != 'windows-latest' && '--runner cargo-xwin' || '' }} -- --locked
 
       - name: Verify installer signature and prepare update manifest
         shell: bash
