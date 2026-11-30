@@ -97,6 +97,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           XWIN_ACCEPT_LICENSE: '1'
+          # The pool shares one host with other runners; full parallelism ran it out of memory mid-build.
+          CARGO_BUILD_JOBS: ${{ inputs.runner == 'poem-arm64' && '2' || '' }}
         run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis ${{ inputs.runner != 'windows-latest' && '--runner cargo-xwin' || '' }} -- --locked
 
       - name: Verify installer signature and prepare update manifest
