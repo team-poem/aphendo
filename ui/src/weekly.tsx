@@ -160,9 +160,18 @@ export function WeeklyReport({ reports }: { reports?: Report[] }) {
   const [boxes, setBoxes] = useState<Record<Box, string[]>>({ done: [], planned: [] });
   // Null until the first answer, so the "nothing to draft from" notice never flashes on open.
   const [sources, setSources] = useState<Record<Box, Item[]> | null>(null);
-  const [status, setStatus] = useState<{ kind: "idle" | "drafting" | "saving" | "saved" } | { kind: "error"; text: string }>({ kind: "idle" });
+  // `retry` marks a failed draft: the boxes kept their sentences and the button can ask again.
+  const [status, setStatus] = useState<{ kind: "idle" | "drafting" | "saving" | "saved" } | { kind: "error"; text: string; retry?: boolean }>({ kind: "idle" });
   const [askOverwrite, setAskOverwrite] = useState(false);
   const dirty = useRef(false);
+  // The period a draft is in flight for. A changed period or a newer request makes the answer stale.
+  const drafting = useRef<{ key: string; edited: boolean } | null>(null);
+  const periodKey = period ? JSON.stringify(period) : "";
+  useEffect(() => {
+    if (!drafting.current || drafting.current.key === periodKey) return;
+    drafting.current = null;
+    setStatus({ kind: "idle" });
+  }, [periodKey]);
 
   // A new period loads what was kept for it; polling updates must not undo typing in progress.
   const loaded = useRef("");
@@ -202,16 +211,23 @@ export function WeeklyReport({ reports }: { reports?: Report[] }) {
 
   const edit = (b: Box, lines: string[]) => {
     dirty.current = true;
+    if (drafting.current) drafting.current.edited = true;
     setBoxes((x) => ({ ...x, [b]: lines }));
   };
 
   async function draft() {
-    if (!period) return;
+    if (!period || drafting.current) return;
+    const mine = { key: periodKey, edited: false };
+    drafting.current = mine;
     setAskOverwrite(false);
     setStatus({ kind: "drafting" });
     const r = await fetch(`${API}/api/reports/draft`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(period) }).catch(() => null);
-    if (!r?.ok) return setStatus({ kind: "error", text: r ? await r.text() : "로컬 서버에 연결할 수 없습니다." });
-    const d: { done: string[]; planned: string[] } = await r.json();
+    const text = r?.ok ? "" : r ? await r.text() : "로컬 서버에 연결할 수 없습니다.";
+    const d: { done: string[]; planned: string[] } | null = r?.ok ? await r.json().catch(() => null) : null;
+    if (drafting.current !== mine) return;
+    drafting.current = null;
+    if (!d) return setStatus({ kind: "error", text: text || "AI 초안을 읽지 못했습니다.", retry: true });
+    if (mine.edited) return setStatus({ kind: "error", text: "초안을 쓰는 동안 고친 문장이 있어 초안을 넣지 않았습니다.", retry: true });
     dirty.current = true;
     setBoxes({ done: d.done, planned: d.planned });
   }
@@ -247,6 +263,7 @@ export function WeeklyReport({ reports }: { reports?: Report[] }) {
         <span className="flex-1" />
         <span role="status" className={cn("text-sm", status.kind === "error" ? "text-red-300 light:text-red-700" : "text-white/50")}>
           {status.kind === "drafting" ? "AI가 초안을 쓰는 중입니다. 1분 안팎 걸립니다." : status.kind === "saving" ? "저장 중…" : status.kind === "saved" ? "저장됨" : status.kind === "error" ? status.text : ""}
+          {status.kind === "error" && status.retry && " 박스의 문장은 그대로입니다."}
         </span>
         <button
           type="button"
@@ -256,7 +273,7 @@ export function WeeklyReport({ reports }: { reports?: Report[] }) {
           title="실시·예정 할일로 문장 초안을 만듭니다"
         >
           <Sparkles size={15} aria-hidden />
-          {status.kind === "drafting" ? "작성 중…" : "AI 초안 만들기"}
+          {status.kind === "drafting" ? "작성 중…" : status.kind === "error" && status.retry ? "다시 시도" : "AI 초안 만들기"}
         </button>
       </div>
       {!period && <p className="text-sm text-red-300 light:text-red-700">날짜를 2026.10.06 형식으로 쓰고, 끝 날짜는 시작 날짜와 같거나 뒤여야 합니다.</p>}

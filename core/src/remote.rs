@@ -9,6 +9,7 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(240);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+const RETRY_AFTER: Duration = Duration::from_secs(8);
 /// Fixed server; users only ever enter a token. `MCP_URL` overrides it for local development.
 const MCP_URL: &str = "https://capture-mcp.146.56.113.33.sslip.io/mcp";
 
@@ -226,7 +227,23 @@ pub async fn draft_report(cfg: &Config, done_span: (NaiveDate, NaiveDate), plann
         "planned_start": planned_span.0, "planned_end": planned_span.1,
         "done": done, "planned": planned,
     });
-    parse_payload(call_tool(cfg, "draft_weekly_report", args).await?, "done/planned")
+    let result = match call_tool(cfg, "draft_weekly_report", args.clone()).await {
+        // A draft saves nothing, so sending it again is safe. A server restart drops calls in flight (#45).
+        // The wait lets a restarting server come back up.
+        Err(e) if dropped(&e) => {
+            tokio::time::sleep(RETRY_AFTER).await;
+            call_tool(cfg, "draft_weekly_report", args).await
+        }
+        r => r,
+    };
+    parse_payload(result.map_err(|e| if dropped(&e) { DROPPED.into() } else { e })?, "done/planned")
+}
+
+pub const DROPPED: &str = "AI 서버와 연결이 끊겼습니다. 잠시 뒤 다시 시도해 주세요";
+
+/// The connection failed or broke before an answer came. A server error, a refusal such as HTTP 403 or a timeout is not this.
+fn dropped(e: &str) -> bool {
+    e.contains("error sending request")
 }
 
 /// One suggested step of a todo. Suggestions are never stored until the user adopts them.
@@ -446,6 +463,16 @@ mod tests {
     use super::*;
     use rmcp::model::ContentBlock;
     use serde_json::json;
+
+    #[test]
+    fn only_a_broken_connection_counts_as_dropped() {
+        assert!(dropped("MCP 호출 실패: Transport send error: error sending request for url (https://서버/mcp)"));
+        assert!(dropped("MCP 연결 실패: Send message error Transport [x] error: Client error: error sending request for url (http://서버/mcp), when send initialize request"));
+        assert!(!dropped("MCP 연결 실패: Send message error Transport [x] error: unexpected server response: HTTP 403 Forbidden"));
+        assert!(!dropped("시간 초과 (240초)"));
+        assert!(!dropped("서버 오류: codex exited 1"));
+        assert!(!dropped(UNSUPPORTED));
+    }
 
     #[test]
     fn errors_never_show_the_server_address() {
