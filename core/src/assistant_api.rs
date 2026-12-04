@@ -442,7 +442,7 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         "체크리스트",
     ]
     .iter()
-    .any(|s| text.contains(s));
+    .any(|s| text.replace("다음주", "").contains(s));
     let overview = tokens.is_empty()
         || ((day || week || overdue)
             && tokens
@@ -880,6 +880,8 @@ mod tests {
         assert_eq!(ids(&d, &request("어제 완료한 업무 알려줘", &[])), vec!["yesterday"]);
         assert_eq!(ids(&data(), &request("내 일정 알려줘", &[])), vec!["c", "b", "d", "a"]);
         assert_eq!(ids(&data(), &request("오늘 내 일정 알려줘", &[])), vec!["c"]);
+        assert_eq!(ids(&d, &request("다음 주에 해야 될 일 정리해줘", &["c"])), vec!["next"], "a later turn asks about next week, not the previous answer");
+        assert_eq!(ids(&d, &request("다음에 뭐 하면 돼?", &["c"])), vec!["c"]);
     }
 
     #[test]
