@@ -199,7 +199,9 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         "안끝",
         "안한",
         "남은",
-        "해야할일",
+        "해야할",
+        "해야될",
+        "해야하는",
         "급한",
         "지연",
         "기한초과",
@@ -213,10 +215,26 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
     let overdue = ["지연", "기한초과", "마감지난", "마감이지난"]
         .iter()
         .any(|s| text.contains(s));
-    let week = text.contains("이번주");
-    let day = text.contains("오늘");
-    let week_start = today
-        .checked_sub_days(Days::new(today.weekday().num_days_from_monday() as u64))
+    let week = ["이번주", "다음주", "지난주"].iter().any(|s| text.contains(s));
+    // Preserve word boundaries: "내 일정" must not become the relative date "내일".
+    let day_word = |name: &str| request.message.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        matches!(word.strip_prefix(name), Some("" | "은" | "는" | "에" | "의" | "도" | "만" | "까지" | "부터"))
+    });
+    let tomorrow = day_word("내일");
+    let yesterday = day_word("어제");
+    let day = text.contains("오늘") || tomorrow || yesterday;
+    let day_date = if tomorrow {
+        today.checked_add_days(Days::new(1)).unwrap_or(NaiveDate::MAX)
+    } else if yesterday {
+        today.checked_sub_days(Days::new(1)).unwrap_or(NaiveDate::MIN)
+    } else { today };
+    let week_date = if text.contains("다음주") {
+        today.checked_add_days(Days::new(7)).unwrap_or(NaiveDate::MAX)
+    } else if text.contains("지난주") {
+        today.checked_sub_days(Days::new(7)).unwrap_or(NaiveDate::MIN)
+    } else { today };
+    let week_start = week_date
+        .checked_sub_days(Days::new(week_date.weekday().num_days_from_monday() as u64))
         .unwrap_or(NaiveDate::MIN);
     let week_end = week_start
         .checked_add_days(Days::new(6))
@@ -254,7 +272,11 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         "모두",
         "오늘",
         "오늘은",
+        "내일",
+        "어제",
         "이번주",
+        "다음주",
+        "지난주",
         "이번",
         "주",
         "주에",
@@ -289,6 +311,23 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         "했지",
         "하지",
         "해야",
+        "해야할",
+        "해야될",
+        "해야하는",
+        "하는",
+        "될일",
+        "하는일",
+        "할업무",
+        "될업무",
+        "하는업무",
+        "해야할일",
+        "해야될일",
+        "해야하는일",
+        "해야할업무",
+        "해야될업무",
+        "해야하는업무",
+        "남은일",
+        "남은업무",
         "다음",
         "다음엔",
         "진행",
@@ -315,17 +354,6 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         "관련된",
         "관련한",
     ];
-    let tokens: Vec<String> = request
-        .message
-        .split(|c: char| !c.is_alphanumeric())
-        .filter_map(|s| {
-            let token = normalized(s);
-            if token.chars().count() < 2 || generic.contains(&token.as_str()) {
-                return None;
-            }
-            Some(token)
-        })
-        .collect();
     let forms = |token: &str| {
         let mut forms = vec![token.to_string()];
         for suffix in [
@@ -340,6 +368,12 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
             "으로",
             "에게",
             "까지",
+            "들을",
+            "들은",
+            "들이",
+            "들만",
+            "들",
+            "만",
             "은",
             "는",
             "이",
@@ -361,6 +395,19 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         }
         forms
     };
+    // Strip particles for generic query words as well as task keywords: "이번주에"
+    // is a period, not an unmatched topic. Unknown topic words must still narrow scope.
+    let tokens: Vec<String> = request
+        .message
+        .split(|c: char| !c.is_alphanumeric())
+        .filter_map(|s| {
+            let token = normalized(s);
+            if token.chars().count() < 2 || forms(&token).iter().any(|f| generic.contains(&f.as_str())) {
+                return None;
+            }
+            Some(token)
+        })
+        .collect();
     let scored: Vec<(&Todo, usize)> = data
         .todos
         .iter()
@@ -421,7 +468,7 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
             (!incomplete || !t.done)
                 && (!complete || t.done)
                 && (!overdue || (!t.done && t.due.is_some_and(|d| d < today)))
-                && (!day || t.due == Some(today))
+                && (!day || t.due == Some(day_date))
                 && (!week || t.due.is_some_and(|d| (week_start..=week_end).contains(&d)))
         })
         .collect();
@@ -789,6 +836,53 @@ mod tests {
     }
 
     #[test]
+    fn natural_week_and_day_requests_keep_due_dates_and_completion_filters() {
+        let mut d = data();
+        d.todos.push(todo("weekend", "주말 자료 확인", false, Some("2026-12-06")));
+        d.todos.push(todo("next", "다음 주 자료 확인", false, Some("2026-12-07")));
+        d.todos.push(todo("past", "지난 주 자료 확인", false, Some("2026-11-29")));
+        for message in [
+            "이번주에 해야 될일 정리해줘",
+            "이번 주에 해야 될 일 정리해줘",
+            "이번주 해야할일 알려줘",
+            "이번 주 해야 하는 업무 알려줘",
+            "이번주에 해야할 업무들을 정리해줘",
+        ] {
+            assert_eq!(ids(&d, &request(message, &[])), vec!["c", "b", "weekend"], "{message}");
+        }
+        for message in ["오늘은 해야 될일 정리해줘", "오늘 해야할 업무 알려줘"] {
+            assert_eq!(ids(&d, &request(message, &[])), vec!["c"], "{message}");
+        }
+        assert_eq!(ids(&d, &request("이번주에 완료한 일 정리해줘", &[])), vec!["a"]);
+        assert_eq!(ids(&d, &request("이번주에 업무 정리해줘", &[])), vec!["c", "b", "weekend", "a"]);
+    }
+
+    #[test]
+    fn natural_overviews_do_not_expand_explicit_topics_or_followup_scope() {
+        let d = data();
+        assert_eq!(ids(&d, &request("이번주에 브릿지교과목 해야 될일 정리해줘", &[])), vec!["b"]);
+        assert_eq!(ids(&d, &request("그중 이번주에 해야될일 정리해줘", &["a", "b"])), vec!["b"]);
+        assert!(ids(&d, &request("이번주에 없는프로젝트 해야 될일 정리해줘", &[])).is_empty());
+        assert!(ids(&d, &request("오늘 가상의행사 업무 찾아줘", &[])).is_empty());
+        assert!(ids(&d, &request("안녕하세요 연결 확인입니다", &[])).is_empty());
+    }
+
+    #[test]
+    fn neighboring_periods_do_not_become_unbounded_overviews() {
+        let mut d = data();
+        d.todos.push(todo("next", "다음 주 제출", false, Some("2026-12-07")));
+        d.todos.push(todo("past", "지난 주 제출", false, Some("2026-11-29")));
+        d.todos.push(todo("tomorrow", "내일 제출", false, Some("2026-12-03")));
+        d.todos.push(todo("yesterday", "어제 제출", true, Some("2026-12-01")));
+        assert_eq!(ids(&d, &request("다음 주에 해야 될 일 정리해줘", &[])), vec!["next"]);
+        assert_eq!(ids(&d, &request("지난주에 남은 업무 알려줘", &[])), vec!["past"]);
+        assert_eq!(ids(&d, &request("내일 해야할 일 알려줘", &[])), vec!["tomorrow"]);
+        assert_eq!(ids(&d, &request("어제 완료한 업무 알려줘", &[])), vec!["yesterday"]);
+        assert_eq!(ids(&data(), &request("내 일정 알려줘", &[])), vec!["c", "b", "d", "a"]);
+        assert_eq!(ids(&data(), &request("오늘 내 일정 알려줘", &[])), vec!["c"]);
+    }
+
+    #[test]
     fn ai_record_uses_current_notes_not_replaced_or_deleted_wording() {
         let d = data();
         let encoded = record(&d, &d.todos[1]).to_string();
@@ -891,6 +985,12 @@ mod tests {
         );
         assert_eq!(result["todo_ids"], json!(["b"]));
         assert_eq!(result["suggestions"][0]["title"], "심사지 작성");
+        let (status, result) = call(&app, "POST", "/api/assistant/sophie",
+            json!({"message":"이번주에 해야 될일 정리해줘","use_ai":true,"today":"2026-12-02"})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result["mode"], "ai");
+        assert_eq!(result["todo_ids"], json!(["c", "b"]));
+        assert_eq!(result["reply"], "c,b", "the AI receives the actual matched task IDs");
         assert_eq!(std::fs::read(dir.join("store.json")).unwrap(), before);
     }
 
