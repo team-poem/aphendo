@@ -346,6 +346,10 @@ pub struct Report {
     pub planned_end: NaiveDate,
     pub done: Vec<String>,
     pub planned: Vec<String>,
+    /// Finished todos already put into `done`. One the user deleted from the box is not put back.
+    /// None for a report saved before this field; its todos count as already placed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_ids: Option<Vec<String>>,
 }
 
 /// A new todo held back because it looks like one already listed. Nothing is merged or dropped
@@ -896,7 +900,7 @@ impl Store {
     /// completion note), and open todos due by the end of the 예정 period, overdue ones included.
     pub fn report_items(&self, start: NaiveDate, end: NaiveDate, planned_end: NaiveDate) -> (Vec<ReportItem>, Vec<ReportItem>) {
         let d = self.data.lock().unwrap();
-        let item = |t: &Todo, note: Option<&String>| ReportItem { title: t.title.clone(), note: note.cloned(), due: t.due };
+        let item = |t: &Todo, note: Option<&String>| ReportItem { id: t.id.clone(), title: t.title.clone(), note: note.cloned(), due: t.due };
         let mut done: Vec<&Todo> = d.todos.iter().filter(|t| t.done_at.is_some_and(|at| (start..=end).contains(&at.with_timezone(&Local).date_naive()))).collect();
         done.sort_by_key(|t| t.done_at);
         let mut planned: Vec<&Todo> = d.todos.iter().filter(|t| !t.done && t.due.is_some_and(|due| due <= planned_end)).collect();
@@ -1260,7 +1264,7 @@ mod tests {
         add("다음 달 행사", due(12, 15));
         add("마감 없는 일", None);
         let (done, planned) = s.report_items(due(11, 9).unwrap(), due(11, 13).unwrap(), due(11, 20).unwrap());
-        assert_eq!(done, vec![ReportItem { title: "예산 보고".into(), note: Some("결재 완료".into()), due: due(11, 10) }]);
+        assert_eq!(done, vec![ReportItem { id: finished.id.clone(), title: "예산 보고".into(), note: Some("결재 완료".into()), due: due(11, 10) }]);
         assert_eq!(planned.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["지난 서류", "교육 이수"], "overdue and up to the planned end; not next month, not undated");
         let (done, _) = s.report_items(due(11, 16).unwrap(), due(11, 20).unwrap(), due(11, 27).unwrap());
         assert!(done.is_empty(), "finished outside the span");
@@ -1270,7 +1274,7 @@ mod tests {
     fn saving_a_report_replaces_the_same_period() {
         let dir = tmp();
         let s = Store::open(&dir).unwrap();
-        let r = |line: &str| Report { start: due(11, 9).unwrap(), end: due(11, 13).unwrap(), planned_start: due(11, 16).unwrap(), planned_end: due(11, 20).unwrap(), done: vec![line.into()], planned: vec![] };
+        let r = |line: &str| Report { start: due(11, 9).unwrap(), end: due(11, 13).unwrap(), planned_start: due(11, 16).unwrap(), planned_end: due(11, 20).unwrap(), done: vec![line.into()], planned: vec![], done_ids: None };
         s.save_report(r("초안")).unwrap();
         s.save_report(r("고친 문장")).unwrap();
         s.save_report(Report { start: due(11, 16).unwrap(), end: due(11, 20).unwrap(), ..r("다음 주") }).unwrap();

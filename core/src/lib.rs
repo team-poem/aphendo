@@ -76,7 +76,6 @@ pub fn router(dir: PathBuf) -> std::io::Result<Router> {
         .route("/api/pending/{id}/resolve", post(resolve_pending))
         .route("/api/reports", axum::routing::put(save_report))
         .route("/api/reports/sources", post(report_sources))
-        .route("/api/reports/draft", post(draft_report))
         .merge(project_api::routes())
         .merge(assistant_api::routes())
         .layer(DefaultBodyLimit::max(30 * 1024 * 1024))
@@ -312,20 +311,6 @@ async fn report_sources(State(app): State<App>, Json(p): Json<Periods>) -> ApiRe
     let p = checked(p)?;
     let (done, planned) = app.store.report_items(p.start, p.end, p.planned_end);
     Ok(Json(serde_json::json!({ "done": done, "planned": planned })).into_response())
-}
-
-/// Sentences for both boxes from the periods' todos. Nothing is saved; the page saves what the user keeps.
-async fn draft_report(State(app): State<App>, Json(p): Json<Periods>) -> ApiResult {
-    let p = checked(p)?;
-    let (done, planned) = app.store.report_items(p.start, p.end, p.planned_end);
-    if done.is_empty() && planned.is_empty() {
-        return Ok(Json(remote::ReportDraft::default()).into_response());
-    }
-    let cfg = remote::Config::load(&app.dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    let draft = remote::draft_report(&cfg, (p.start, p.end), (p.planned_start, p.planned_end), &done, &planned)
-        .await
-        .map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
-    Ok(Json(draft).into_response())
 }
 
 async fn save_report(State(app): State<App>, Json(r): Json<store::Report>) -> ApiResult {
