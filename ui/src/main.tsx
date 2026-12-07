@@ -1321,7 +1321,9 @@ function App() {
   return (
     <>
     {compact ? compactView : <div className="relative flex h-full flex-col">
-      <header onMouseDown={dragWindow} className="flex shrink-0 select-none flex-wrap items-center gap-2 border-b border-white/[0.08] px-3 py-2">
+      <header onMouseDown={dragWindow} className="flex shrink-0 select-none items-start gap-2 border-b border-white/[0.08] px-3 py-2">
+        {/* The window controls sit outside this wrapping row, so a longer period title never pushes them to a second line. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <button className={cn(iconBtn, page === "home" ? "lg:hidden" : "md:hidden")} title="메뉴·달력·오늘 할 일 열기" aria-label="왼쪽 영역 열기" onClick={() => setSideOpen(true)}>
           <Menu size={18} />
         </button>
@@ -1346,7 +1348,7 @@ function App() {
         </div>
         <h2 className="text-base font-semibold tabular-nums">{period}</h2>
         <div role="group" aria-label="보기" className="flex rounded-md border border-white/[0.12] p-0.5">
-          {(["month", "week", "day"] as const).map((v) => (
+          {(["day", "week", "month"] as const).map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -1374,7 +1376,7 @@ function App() {
         </button>
         <button className={toolBtn} title="캡처한 이미지 목록" onClick={() => setCapturesOpen(true)}>
           <Images size={15} />
-          <span className="max-sm:sr-only">캡처 목록</span>
+          <span className="max-xl:sr-only">캡처 목록</span>
           <span className="tabular-nums text-white/50">{state.captures.length}</span>
         </button>
         {pending.length > 0 && (
@@ -1393,6 +1395,8 @@ function App() {
             <MessageCircle size={17} />
           </button>
         )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
         {tauri && (
           <button className={cn(iconBtn, petOn && "bg-orange-500/15 text-orange-300 light:text-orange-700")} title={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-label={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-pressed={petOn} onClick={togglePet}>
             <PawPrint size={17} />
@@ -1411,6 +1415,7 @@ function App() {
             <X size={17} />
           </button>
         )}
+        </div>
       </header>
       {config && !configured(config) && (
         <button className="block w-full shrink-0 border-b border-white/[0.06] bg-orange-500/10 px-3 py-2 text-left text-sm text-orange-300 light:text-orange-700 hover:bg-orange-500/20" onClick={() => setSettingsOpen(true)}>
