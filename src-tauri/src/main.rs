@@ -284,6 +284,13 @@ fn set_taskbar_icon(window: &tauri::WebviewWindow) -> Result<(), Box<dyn std::er
 
 fn main() {
     tauri::Builder::default()
+        // Run before global shortcuts and setup: reopening the shortcut must restore the
+        // existing (possibly hidden) window, not start another server or register hotkeys twice.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Err(e) = show_main(app.clone()) {
+                eprintln!("could not restore the existing window: {e}");
+            }
+        }))
         .manage(Snip::default())
         .manage(PendingPetTodos::default())
         .manage(sophie::PendingSuggestion::default())
@@ -337,7 +344,7 @@ fn main() {
                     eprintln!("taskbar icon failed: {e}");
                 }
             }
-            // ponytail: a second instance fails to bind and its window talks to the first one's server.
+            // Only the first instance reaches setup; reopening the app restores its main window.
             tauri::async_runtime::spawn(async {
                 if let Err(e) = capture_core::serve(capture_core::data_dir(), None, capture_core::PORT).await {
                     eprintln!("core server stopped: {e}");

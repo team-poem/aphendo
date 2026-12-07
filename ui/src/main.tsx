@@ -489,18 +489,20 @@ function CompactView({ todos, onExpand }: { todos: Todo[]; onExpand: () => void 
   return (
     <div className="flex h-full flex-col">
       <header onMouseDown={dragWindow} className="flex h-8 shrink-0 select-none items-center gap-1 border-b border-white/[0.06] px-2">
-        <h1 className="flex-1 truncate text-xs font-semibold">
+        <h1 className="min-w-0 flex-1 truncate text-xs font-semibold">
           오늘 {format(startOfToday(), "M/d (EEE)", { locale: ko })}
           {todos.length > 0 && <span className="ml-1 rounded-full bg-orange-500 px-1.5 text-[10px] text-[#fff]">{todos.length}</span>}
         </h1>
-        <button className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white" title="크게 보기" onClick={onExpand}>
-          <Maximize2 size={13} />
-        </button>
-        {tauri && (
-          <button className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white" title="최소화" onClick={minimizeMain}>
-            <Minus size={14} />
+        <div role="group" aria-label="창 제어" className="flex shrink-0 items-center gap-1">
+          <button className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white" title="크게 보기" aria-label="크게 보기" onClick={onExpand}>
+            <Maximize2 size={13} />
           </button>
-        )}
+          {tauri && (
+            <button className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white" title="최소화" aria-label="최소화" onClick={minimizeMain}>
+              <Minus size={14} />
+            </button>
+          )}
+        </div>
       </header>
       {todos.length ? (
         <ul className="min-h-0 flex-1 divide-y divide-white/[0.04] overflow-y-auto p-1">{todos.map((t) => <TodoRow key={t.id} t={t} />)}</ul>
@@ -1322,7 +1324,8 @@ function App() {
   return (
     <>
     {compact ? compactView : <div className="relative flex h-full flex-col">
-      <header onMouseDown={dragWindow} className="flex shrink-0 select-none flex-wrap items-center gap-2 border-b border-white/[0.08] px-3 py-2">
+      <header onMouseDown={dragWindow} className="flex shrink-0 select-none items-start gap-2 border-b border-white/[0.08] px-3 py-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <button className={cn(iconBtn, page === "home" ? "lg:hidden" : "md:hidden")} title="메뉴·달력·오늘 할 일 열기" aria-label="왼쪽 영역 열기" onClick={() => setSideOpen(true)}>
           <Menu size={18} />
         </button>
@@ -1399,6 +1402,8 @@ function App() {
             <PawPrint size={17} />
           </button>
         )}
+        </div>
+        <div role="group" aria-label="창 제어" className="flex shrink-0 items-center gap-1">
         <button className={iconBtn} title="오늘 할일만 작게 보기" aria-label="작게 보기" onClick={() => compactMode(true)}>
           <Shrink size={17} />
         </button>
@@ -1412,6 +1417,7 @@ function App() {
             <X size={17} />
           </button>
         )}
+        </div>
       </header>
       {config && !configured(config) && (
         <button className="block w-full shrink-0 border-b border-white/[0.06] bg-orange-500/10 px-3 py-2 text-left text-sm text-orange-300 light:text-orange-700 hover:bg-orange-500/20" onClick={() => setSettingsOpen(true)}>
