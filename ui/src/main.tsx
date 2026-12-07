@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type
 import { createRoot } from "react-dom/client";
 import { endOfDay, endOfMonth, endOfWeek, format, isSameMonth, isToday, isWithinInterval, startOfDay, startOfMonth, startOfToday, startOfWeek } from "date-fns";
 import { ko } from "date-fns/locale";
-import { AlertTriangle, BarChart3, Camera, FolderKanban, ChevronLeft, ChevronRight, Copy, Home, Images, List, Maximize2, Menu, MessageCircle, Minus, NotebookPen, PawPrint, Plus, Search, Settings as Gear, Shrink, Trash2, X } from "lucide-react";
+import { AlertTriangle, Camera, FolderKanban, ChevronLeft, ChevronRight, Copy, Home, Images, List, Maximize2, Menu, MessageCircle, Minus, NotebookPen, PawPrint, Plus, Search, Settings as Gear, Shrink, Trash2, X } from "lucide-react";
 import { API, imageUrl, type CallNote, type Capture, type RestoreResult, type TrashItem, type TrashHistory } from "./api";
 import { outsideProjectNotice, Trash } from "./trash";
 import { BrandMark } from "./brand-mark";
@@ -1243,7 +1243,6 @@ function App() {
           ["목록", List, drawer, () => setDrawer(!drawer)],
           ["검색", Search, page === "search", () => setPage("search")],
           ["프로젝트", FolderKanban, page === "projects", () => setPage("projects")],
-          ["통계", BarChart3, page === "stats", () => setPage("stats")],
           ["주간업무", NotebookPen, page === "weekly", () => setPage("weekly")],
           [trashLoading ? "불러오는 중" : "휴지통", Trash2, trashOpen, () => { if (!trashLoading) void openTrash(); }],
           ["환경설정", Gear, settingsOpen, () => setSettingsOpen(true)],
@@ -1252,7 +1251,7 @@ function App() {
         <button
           key={label}
           type="button"
-          aria-current={active && (label === "홈" || label === "프로젝트" || label === "통계" || label === "주간업무") ? "page" : undefined}
+          aria-current={active && (label === "홈" || label === "프로젝트" || label === "주간업무") ? "page" : undefined}
           aria-pressed={label === "목록" ? drawer : undefined}
           onClick={() => {
             go();
