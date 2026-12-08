@@ -1,5 +1,5 @@
 import { API } from "./api";
-import { forEnabled, reactions, type Reaction } from "./pet-rules";
+import { CLICK_ACTION, clickNag, forEnabled, reactions, type Reaction } from "./pet-rules";
 import { blob } from "./pet-art";
 import { CHARACTERS, PET_KEY, readPet, type Character } from "./pet-settings";
 import type { Todo } from "./todo-detail";
@@ -41,6 +41,8 @@ const bubbleAction = document.getElementById("bubble-action")!;
 const tail = document.getElementById("tail")!;
 const petEl = (c: Character) => row.querySelector<HTMLElement>(`.pet[data-c="${c}"]`);
 
+const CLICK_TITLE = { chat: "쏘피와 대화하기", open: "Aphendo 열기", nag: "남은 업무 듣기" } as const;
+
 let settings = readPet();
 function render() {
   settings = readPet();
@@ -51,7 +53,7 @@ function render() {
     const el = document.createElement("div");
     el.className = "pet";
     el.dataset.c = c;
-    el.title = c === "sophie" ? "쏘피와 대화하기 · 드래그하여 이동" : "Aphendo 열기 · 드래그하여 이동";
+    el.title = `${CLICK_TITLE[CLICK_ACTION[c]]} · 드래그하여 이동`;
     el.style.setProperty("--i", String(i));
     el.innerHTML = `<div class="squash">${blob(c, settings.looks[c])}</div>`;
     row.append(el);
@@ -350,10 +352,18 @@ row.addEventListener("pointermove", (e) => {
     motion = idleFor(1500);
   }, 1200);
 });
+function clicked(c: Character) {
+  const action = CLICK_ACTION[c];
+  if (action === "chat") return void tauri.core.invoke("open_sophie").catch(() => {});
+  if (action === "open") return void tauri.core.invoke("show_main").catch(() => {});
+  queue.unshift(clickNag(c as "norty" | "weaty", prev ?? [], localDay(), (n) => Math.floor(Math.random() * n)));
+  if (activeReaction) hideBubble();
+  else pump();
+}
 const release = (e: PointerEvent) => {
   if (!press) return;
   press.el.classList.remove("pressed");
-  if (e.type === "pointerup") void tauri.core.invoke(press.el.dataset.c === "sophie" ? "open_sophie" : "show_main").catch(() => {});
+  if (e.type === "pointerup") clicked(press.el.dataset.c as Character);
   press = null;
 };
 row.addEventListener("pointerup", release);
