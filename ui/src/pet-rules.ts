@@ -86,3 +86,30 @@ export function reactions(prev: Todo[] | null, next: Todo[], today: string, seen
 }
 
 export const forEnabled = (rs: Reaction[], enabled: Record<Character, boolean>) => rs.filter((r) => enabled[r.character]);
+
+export type ClickAction = "chat" | "open" | "nag";
+export const CLICK_ACTION: Record<Character, ClickAction> = { eaty: "open", norty: "nag", weaty: "nag", sophie: "chat" };
+
+const NAG_LINES: Record<"norty" | "weaty", { open: ((title: string) => string)[]; overdue: (title: string) => string; none: string }> = {
+  norty: {
+    open: [(t) => `"${t}" 아직이야? 빨리 해.`, (t) => `"${t}" 그거 언제 할 건데?`, (t) => `"${t}" 미루지 마. 지금 하자.`],
+    overdue: (t) => `"${t}" 기한 지났잖아. 지금 당장!`,
+    none: "남은 일이 없네. 인정.",
+  },
+  weaty: {
+    open: [(t) => `"${t}" 아직 남아 있어요. 같이 해 볼까요?`, (t) => `"${t}" 오늘 조금만 해 두면 어때요?`, (t) => `"${t}" 잊지 않으셨죠? 천천히 시작해요.`],
+    overdue: (t) => `"${t}" 기한이 지났어요. 지금 같이 정리해요.`,
+    none: "남은 업무가 없어요. 오늘도 수고했어요!",
+  },
+};
+
+/** One random unfinished top-level todo, said in the clicked pet's own voice. `pick(n)` returns 0..n-1. */
+export function clickNag(character: "norty" | "weaty", todos: Todo[], today: string, pick: (n: number) => number): Reaction {
+  const voice = NAG_LINES[character];
+  const open = todos.filter((t) => !t.done && !t.parent_id);
+  const key = `click:${character}`;
+  if (!open.length) return { character, key, line: voice.none, todoIds: [] };
+  const t = open[pick(open.length)];
+  const line = t.due && t.due < today ? voice.overdue(t.title) : voice.open[pick(voice.open.length)](t.title);
+  return { character, key, line, todoIds: [t.id] };
+}

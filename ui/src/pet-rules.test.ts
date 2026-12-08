@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { forEnabled, reactions } from "./pet-rules.ts";
+import { CLICK_ACTION, clickNag, forEnabled, reactions } from "./pet-rules.ts";
 import { DEFAULT_LOOKS, parsePet, shadeOf } from "./pet-settings.ts";
 
 const todo = (id: string, o: Record<string, unknown> = {}) =>
@@ -94,3 +94,13 @@ const legacy = parsePet('{"looks":{"eaty":{"accessory":"glasses"},"norty":{"acce
 assert.deepEqual([legacy.eaty.accessories, legacy.norty.accessories], [["glasses"], []], "a look saved with one accessory still loads");
 assert.equal(shadeOf("#ffffff"), "#d1d1d1");
 console.log("pet-rules ok");
+
+const first = () => 0;
+const last = (n: number) => n - 1;
+const pool = [todo("x", { due: "2026-12-05" }), todo("y", { done: true }), todo("z", { parent_id: "x" }), todo("w", { due: "2026-11-01" })];
+assert.deepEqual(clickNag("norty", pool, TODAY, first), { character: "norty", key: "click:norty", line: '"t-x" 아직이야? 빨리 해.', todoIds: ["x"] }, "norty names an open top-level todo in its blunt voice");
+assert.deepEqual(clickNag("weaty", pool, TODAY, first).line, '"t-x" 아직 남아 있어요. 같이 해 볼까요?', "weaty says the same todo politely");
+assert.deepEqual(clickNag("norty", pool, TODAY, last).todoIds, ["w"], "done todos and subtasks are never picked");
+assert.equal(clickNag("norty", pool, TODAY, last).line, '"t-w" 기한 지났잖아. 지금 당장!', "an overdue pick gets the overdue line");
+assert.deepEqual(clickNag("weaty", [todo("y", { done: true })], TODAY, first), { character: "weaty", key: "click:weaty", line: "남은 업무가 없어요. 오늘도 수고했어요!", todoIds: [] }, "nothing left means praise and no target");
+assert.deepEqual(CLICK_ACTION, { eaty: "open", norty: "nag", weaty: "nag", sophie: "chat" }, "eaty opens the app, sophie opens chat, the other two nag");
