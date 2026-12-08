@@ -428,7 +428,7 @@ pub(crate) mod tests {
                 SOPHIE_REPLY_STARTED.notify_one();
                 let _ = tokio::time::timeout(std::time::Duration::from_secs(5), SOPHIE_REPLY_CONTINUE.notified()).await;
             }
-            let reply = if a.message.starts_with("당신은 Aphendo의 업무 비서 쏘피입니다.") {
+            let reply = if a.message.starts_with("당신은 Mozzi의 업무 비서 쏘피입니다.") {
                 serde_json::json!({ "reply": ids.join(","), "suggestions": [{ "title": "심사지 작성", "detail": "사용자 확인 전 초안", "due": "2026-12-04" }] }).to_string()
             } else { ids.join(",") };
             Ok(rmcp::model::CallToolResult::structured(serde_json::json!({ "reply": reply })))

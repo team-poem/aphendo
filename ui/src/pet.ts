@@ -41,7 +41,7 @@ const bubbleAction = document.getElementById("bubble-action")!;
 const tail = document.getElementById("tail")!;
 const petEl = (c: Character) => row.querySelector<HTMLElement>(`.pet[data-c="${c}"]`);
 
-const CLICK_TITLE = { chat: "쏘피와 대화하기", open: "Aphendo 열기", nag: "남은 업무 듣기" } as const;
+const CLICK_TITLE = { chat: "쏘피와 대화하기", open: "Mozzi 열기", nag: "남은 업무 듣기" } as const;
 
 let settings = readPet();
 function render() {

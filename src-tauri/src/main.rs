@@ -229,7 +229,7 @@ async fn set_pet(app: AppHandle, visible: bool) -> Result<(), String> {
     let k = monitor.scale_factor();
     let (x, y) = ((area.position.x as f64 + area.size.width as f64) / k - PET_SIZE.0, (area.position.y as f64 + area.size.height as f64) / k - PET_SIZE.1);
     let pet = WebviewWindowBuilder::new(&app, "pet", WebviewUrl::App("pet.html".into()))
-        .title("Aphendo Pet")
+        .title("Mozzi Pet")
         .inner_size(PET_SIZE.0, PET_SIZE.1)
         .transparent(true)
         .decorations(false)

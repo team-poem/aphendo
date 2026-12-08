@@ -73,8 +73,9 @@ jobs:
       - name: Verify installer signature and prepare update manifest
         shell: bash
         run: |
-          aphendo_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          node scripts/release-signing.mjs prepare "target/x86_64-pc-windows-msvc/release/bundle/nsis/Aphendo_${aphendo_version}_x64-setup.exe"
+          app_name=$(node -p "require('./src-tauri/tauri.conf.json').productName")
+          app_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          node scripts/release-signing.mjs prepare "target/x86_64-pc-windows-msvc/release/bundle/nsis/${app_name}_${app_version}_x64-setup.exe"
 
       - name: Upload verified assets as a draft release
         shell: bash
@@ -82,7 +83,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          aphendo_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          app_name=$(node -p "require('./src-tauri/tauri.conf.json').productName")
+          app_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           dir=target/x86_64-pc-windows-msvc/release/bundle/nsis
-          exe="Aphendo_${aphendo_version}_x64-setup.exe"
+          exe="${app_name}_${app_version}_x64-setup.exe"
           gh release create "$RELEASE_TAG" "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json" --verify-tag --draft --title "$RELEASE_TAG" --notes "변경 사항은 커밋 내역을 확인해 주세요."
