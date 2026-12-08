@@ -41,7 +41,7 @@ const bubbleAction = document.getElementById("bubble-action")!;
 const tail = document.getElementById("tail")!;
 const petEl = (c: Character) => row.querySelector<HTMLElement>(`.pet[data-c="${c}"]`);
 
-const CLICK_TITLE = { chat: "쏘피와 대화하기", open: "Mozzi 열기", nag: "남은 업무 듣기" } as const;
+const CLICK_TITLE = { chat: "쏘피와 대화하기", open: "Mozzi 열기", weekly: "주간업무보고 열기", nag: "남은 업무 듣기" } as const;
 
 let settings = readPet();
 function render() {
@@ -356,7 +356,8 @@ function clicked(c: Character) {
   const action = CLICK_ACTION[c];
   if (action === "chat") return void tauri.core.invoke("open_sophie").catch(() => {});
   if (action === "open") return void tauri.core.invoke("show_main").catch(() => {});
-  queue.unshift(clickNag(c as "norty" | "weaty", prev ?? [], localDay(), (n) => Math.floor(Math.random() * n)));
+  if (action === "weekly") return void tauri.core.invoke("open_weekly").catch(() => {});
+  queue.unshift(clickNag(prev ?? [], localDay(), (n) => Math.floor(Math.random() * n)));
   if (activeReaction) hideBubble();
   else pump();
 }
