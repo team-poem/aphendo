@@ -44,7 +44,7 @@ declare global {
     __TAURI__?: {
       core: { invoke(cmd: string, args?: object): Promise<unknown> };
       app: { getVersion(): Promise<string> };
-      event: { listen(event: string, handler: () => void): Promise<() => void> };
+      event: { listen(event: string, handler: (e: { payload: unknown }) => void): Promise<() => void> };
       window: {
         getCurrentWindow(): TauriWindow;
         LogicalSize: new (w: number, h: number) => unknown;
@@ -920,6 +920,16 @@ function App() {
     }).catch(() => {
       if (!disposed) setMsgState("쏘피의 등록안 연결을 준비하지 못했습니다. 앱을 다시 열어 주세요.");
     });
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
+  useEffect(() => {
+    if (!tauri) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    tauri.event.listen("open-page", (e) => { if (e.payload === "weekly") setPage("weekly"); }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    }).catch(() => {});
     return () => { disposed = true; unlisten?.(); };
   }, []);
   const [lastOpenedId, setLastOpenedId] = useState<string>();

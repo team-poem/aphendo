@@ -112,7 +112,7 @@ function ThemePicker({ value, onChange }: { value: ThemeChoice; onChange: (t: Th
   return (
     <fieldset className="mb-4 border-b border-white/[0.08] pb-4">
       <legend className="mb-1 text-sm font-semibold">화면 테마</legend>
-      <p className="mb-3 text-xs text-white/60">아펜도 테마는 차분한 보라색과 세이지 라임을 사용합니다.</p>
+      <p className="mb-3 text-xs text-white/60">Mozzi 테마는 차분한 보라색과 세이지 라임을 사용합니다.</p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {(Object.keys(PRESETS) as Preset[]).map((p) => (
           <button

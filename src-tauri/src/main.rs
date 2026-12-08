@@ -199,6 +199,12 @@ fn open_pet_todos(
 }
 
 #[tauri::command]
+fn open_weekly(app: AppHandle) -> Result<(), String> {
+    show_main(app.clone())?;
+    app.emit_to("main", "open-page", "weekly").map_err(err)
+}
+
+#[tauri::command]
 fn take_pet_todos(pending: State<PendingPetTodos>) -> Result<Option<Vec<String>>, String> {
     Ok(pending.todo_ids.lock().map_err(err)?.take())
 }
@@ -306,6 +312,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             start_snip,
+            open_weekly,
             frozen_image,
             finish_snip,
             check_update,
