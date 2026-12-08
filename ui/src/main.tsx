@@ -1329,7 +1329,7 @@ function App() {
         </button>
         <h1 className="mr-1 flex items-center gap-1.5 text-sm font-semibold">
           <BrandMark size={24} />
-          Aphendo
+          Mozzi
           <AppVersion />
           {open.length > 0 && <span className="ml-1.5 rounded-full bg-orange-500 px-1.5 text-xs text-[#fff]">{open.length}</span>}
         </h1>

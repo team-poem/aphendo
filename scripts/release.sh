@@ -22,7 +22,7 @@ node -e '
   fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");' "$v"
 
 dir=target/x86_64-pc-windows-msvc/release/bundle/nsis
-exe="Aphendo_${v}_x64-setup.exe"
+exe="$(node -p "require('./src-tauri/tauri.conf.json').productName")_${v}_x64-setup.exe"
 rm -f "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json"
 
 TAURI_SIGNING_PRIVATE_KEY="$key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \

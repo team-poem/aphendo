@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Aphendo",
+  "productName": "Mozzi",
   "version": "0.2.33",
   "identifier": "com.capturetodo.app",
   "build": {
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Aphendo",
+        "title": "Mozzi",
         "width": 1100,
         "height": 760,
         "minWidth": 400,
@@ -45,7 +45,8 @@
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",
-        "uninstallerIcon": "icons/icon.ico"
+        "uninstallerIcon": "icons/icon.ico",
+        "installerHooks": "windows/hooks.nsh"
       }
     }
   },
