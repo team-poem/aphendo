@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Ellipsis, GripVertical, ListChecks, MessageSquare, Paperclip, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CompletionCheckbox } from "./brand-mark";
+import { completionStatus } from "./completion-status";
 import { useLayer } from "./layer";
 import { placeTodo, send } from "./project-api";
 import { DueChip, SuggestPanel } from "./project-suggest";
@@ -383,7 +384,7 @@ function TaskRow({
       >
         <GripVertical size={16} aria-hidden />
       </button>
-      <CompletionCheckbox size={20} className="mt-0.5" aria-label={`${t.title} ${t.done ? "완료 해제" : "완료"}`} checked={t.done} onChange={(e) => actions.setDone(t, e.target.checked)} />
+      <CompletionCheckbox size={20} status={completionStatus(t)} className="mt-0.5" aria-label={`${t.title} ${t.done ? "완료 해제" : "완료"}`} checked={t.done} onChange={(e) => actions.setDone(t, e.target.checked)} />
       <button type="button" className="min-w-0 flex-1 rounded-sm text-left outline-offset-2" onClick={onOpen} onKeyDown={keys}>
         <span className={cn("block break-keep text-[15px] leading-[1.5] [overflow-wrap:anywhere]", t.done ? "text-white/50 line-through" : "text-white/90")}>{t.title}</span>
         {(checks.length > 0 || notes > 0 || evidence > 0 || t.priority > 0) && (

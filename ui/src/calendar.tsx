@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Todo } from "./todo-detail";
 import { TodoRow } from "./todo-item";
-import { BrandMark } from "./brand-mark";
+import { CompletionMark } from "./brand-mark";
 import { dayInfo, dayTone, TONE_TEXT } from "./holidays";
 import "./calendar-agenda.css";
 
@@ -119,7 +119,7 @@ export function MonthGrid({ month, byDay, selected, onDay }: { month: Date; byDa
               <span className={dayNum(day, selected)}>{format(day, "d")}</span>
               {todos.length > 0 && (
                 <span className="inline-flex h-4 items-center text-xs font-semibold tabular-nums text-orange-300 light:text-orange-700">
-                  {open > 0 ? open : <BrandMark size={16} />}
+                  {open > 0 ? open : <CompletionMark size={16} />}
                 </span>
               )}
             </button>

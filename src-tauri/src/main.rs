@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sophie;
+mod capture_windows;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,7 @@ use tauri_plugin_updater::UpdaterExt;
 struct Snip {
     busy: AtomicBool,
     sophie_was_visible: AtomicBool,
+    image_was_visible: AtomicBool,
     frames: Mutex<HashMap<String, Vec<u8>>>,
 }
 
@@ -72,7 +74,8 @@ async fn open_overlays(app: &AppHandle) -> Result<(), String> {
         .collect();
 
     app.state::<Snip>().sophie_was_visible.store(app.get_webview_window("sophie").is_some_and(|w| w.is_visible().unwrap_or(false)), Ordering::SeqCst);
-    for label in ["main", "pet", "sophie"] {
+    app.state::<Snip>().image_was_visible.store(app.get_webview_window("capture-image").is_some_and(|w| w.is_visible().unwrap_or(false)), Ordering::SeqCst);
+    for label in ["main", "pet", "sophie", "capture-image"] {
         if let Some(w) = app.get_webview_window(label) {
             w.hide().map_err(err)?;
         }
@@ -172,6 +175,9 @@ fn finish_snip(app: AppHandle, snip: State<Snip>) {
     }
     if snip.sophie_was_visible.swap(false, Ordering::SeqCst) {
         if let Some(window) = app.get_webview_window("sophie") { let _ = window.show(); }
+    }
+    if snip.image_was_visible.swap(false, Ordering::SeqCst) {
+        if let Some(window) = app.get_webview_window("capture-image") { let _ = window.show(); }
     }
     let _ = show_main(app);
     snip.busy.store(false, Ordering::SeqCst);
@@ -295,6 +301,7 @@ fn main() {
         .manage(Snip::default())
         .manage(PendingPetTodos::default())
         .manage(sophie::PendingSuggestion::default())
+        .manage(capture_windows::CaptureWindows::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts(["alt+shift+s"])
@@ -326,7 +333,11 @@ fn main() {
             take_pet_todos,
             sophie::open_sophie,
             sophie::review_sophie_suggestion,
-            sophie::take_sophie_suggestion
+            sophie::take_sophie_suggestion,
+            capture_windows::open_capture_review,
+            capture_windows::take_capture_review,
+            capture_windows::open_capture_image,
+            capture_windows::current_capture_image
         ])
         // Closing the main window quits the app, pet included; there is no tray to bring a hidden window back.
         .on_window_event(|window, event| {

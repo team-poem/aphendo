@@ -1,5 +1,6 @@
-import { API } from "./api";
+import { API, type Capture } from "./api";
 import { CLICK_ACTION, clickNag, forEnabled, reactions, type Reaction } from "./pet-rules";
+import { captureReactions, currentCaptureReaction, reactionTarget } from "./pet-capture";
 import { blob } from "./pet-art";
 import { CHARACTERS, PET_KEY, readPet, type Character } from "./pet-settings";
 import type { Todo } from "./todo-detail";
@@ -41,7 +42,7 @@ const bubbleAction = document.getElementById("bubble-action")!;
 const tail = document.getElementById("tail")!;
 const petEl = (c: Character) => row.querySelector<HTMLElement>(`.pet[data-c="${c}"]`);
 
-const CLICK_TITLE = { chat: "쏘피와 대화하기", open: "Mozzi 열기", weekly: "주간업무보고 열기", nag: "남은 업무 듣기" } as const;
+const CLICK_TITLE = { chat: "모찌와 대화하기", open: "Mozzi 열기", weekly: "주간업무보고 열기", nag: "남은 업무 듣기" } as const;
 
 let settings = readPet();
 function render() {
@@ -248,15 +249,16 @@ addEventListener("keydown", (event) => {
 });
 bubble.addEventListener("click", async () => {
   const reaction = activeReaction;
-  if (!reaction?.todoIds.length || opening) return;
+  const target = reaction && reactionTarget(reaction);
+  if (!reaction || !target || opening) return;
   opening = true;
   openFailed = false;
   bubble.dataset.failed = "false";
   bubble.disabled = true;
-  bubbleAction.textContent = "업무를 여는 중…";
+  bubbleAction.textContent = reaction.captureId ? "캡처를 여는 중…" : "업무를 여는 중…";
   scheduleBubbleHide();
   try {
-    await tauri.core.invoke("open_pet_todos", { todoIds: reaction.todoIds });
+    await tauri.core.invoke(target.command, target.args);
     if (activeReaction === reaction) hideBubble();
   } catch {
     if (activeReaction !== reaction) return;
@@ -265,7 +267,7 @@ bubble.addEventListener("click", async () => {
     bubble.disabled = false;
     bubble.dataset.failed = "true";
     bubbleAction.textContent = "열지 못했어요. 눌러서 다시 시도";
-    bubble.title = "업무 열기 재시도 · Esc로 알림 닫기";
+    bubble.title = `${reaction.captureId ? "캡처" : "업무"} 열기 재시도 · Esc로 알림 닫기`;
     // Keep this exact target available for retry instead of silently losing the notification.
     scheduleBubbleHide();
   }
@@ -292,14 +294,16 @@ function pump() {
   }
 
   bubbleText.textContent = r.line;
-  const openable = r.todoIds.length > 0;
-  bubbleAction.textContent = openable ? (r.todoIds.length === 1 ? "업무 상세 보기 →" : `관련 업무 ${r.todoIds.length}개 보기 →`) : "";
+  const openable = !!reactionTarget(r);
+  bubbleAction.textContent = r.captureId
+    ? (r.capturePhase === "awaiting_review" ? "검토하고 등록하기 →" : "캡처 보기 →")
+    : openable ? (r.todoIds.length === 1 ? "업무 상세 보기 →" : `관련 업무 ${r.todoIds.length}개 보기 →`) : "";
   bubble.dataset.openable = String(openable);
   bubble.dataset.failed = "false";
   bubble.disabled = !openable;
   bubble.tabIndex = openable ? 0 : -1;
   bubble.setAttribute("aria-hidden", "false");
-  bubble.title = openable ? `${r.line}\n눌러서 저장된 업무 보기 · Esc로 닫기` : r.line;
+  bubble.title = openable ? `${r.line}\n눌러서 ${r.captureId ? "캡처 확인" : "저장된 업무 보기"} · Esc로 닫기` : r.line;
   const cx = el.offsetLeft + el.offsetWidth / 2;
   const left = Math.max(8, Math.min(innerWidth - 8 - bubble.offsetWidth, cx - bubble.offsetWidth / 2));
   bubble.style.left = `${left}px`;
@@ -312,22 +316,44 @@ function pump() {
 
 const seen = new Set<string>();
 let prev: Todo[] | null = null;
+let prevCaptures: Capture[] | null = null;
+let polling = false;
 const localDay = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 async function poll() {
+  if (polling) return;
+  polling = true;
   try {
     const r = await fetch(`${API}/api/state`);
     if (!r.ok) return;
-    const next: Todo[] = (await r.json()).todos ?? [];
-    for (const x of forEnabled(reactions(prev, next, localDay(), seen), settings.characters)) {
+    const state = await r.json();
+    const next: Todo[] = state.todos ?? [];
+    const captures: Capture[] = state.captures ?? [];
+    // Retire old phases before showing new ones, even if a hovered or failed-open bubble was being kept.
+    queue.splice(0, queue.length, ...queue.filter((x) => settings.characters[x.character] && currentCaptureReaction(x, captures)));
+    if (activeReaction && (!settings.characters[activeReaction.character] || !currentCaptureReaction(activeReaction, captures))) hideBubble();
+    // Capture review is actionable now, so place its current notification before general reminders.
+    const incoming = forEnabled(captureReactions(prevCaptures, captures, seen), settings.characters);
+    for (const x of incoming.slice(0, 6).reverse()) {
       seen.add(x.key);
-      if (queue.length < 6) queue.push(x);
+      queue.unshift(x);
+      if (queue.length > 6) {
+        const dropped = queue.pop()!;
+        seen.delete(dropped.key);
+      }
+    }
+    for (const x of forEnabled(reactions(prev, next, localDay(), seen), settings.characters)) {
+      if (queue.length < 6) {
+        seen.add(x.key);
+        queue.push(x);
+      }
     }
     prev = next;
+    prevCaptures = captures;
     pump();
-  } catch {}
+  } catch {} finally { polling = false; }
 }
 poll();
 setInterval(poll, 5000);
@@ -385,7 +411,7 @@ setInterval(async () => {
     const [c, pos, k] = await Promise.all([win.cursorPosition(), win.outerPosition(), win.scaleFactor()]);
     const x = (c.x - pos.x) / k, y = (c.y - pos.y) / k;
     const targets: Element[] = [...row.querySelectorAll(".pet")];
-    if (activeReaction?.todoIds.length && bubble.classList.contains("on")) targets.push(bubble);
+    if (activeReaction && reactionTarget(activeReaction) && bubble.classList.contains("on")) targets.push(bubble);
     const over = targets.some((el) => {
       const r = el.getBoundingClientRect();
       return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;

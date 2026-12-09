@@ -36,7 +36,7 @@ fn redact_url(url: &str, e: String) -> String {
     if host.is_empty() { s } else { s.replace(&host, "서버") }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ExtractedTodo {
     pub title: String,
     pub due: Option<NaiveDate>,

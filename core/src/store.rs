@@ -6,14 +6,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 mod projects;
+mod capture_review;
+#[cfg(test)]
+mod capture_review_tests;
 use projects::ProjectPlace;
 pub use projects::{CheckItem, CheckPatch, Note, Outcome, Project, Refused, SourceDoc, Stage};
+pub use capture_review::{CaptureReview, CaptureReviewItem, ReviewError, ReviewRequest, ReviewResult};
+use capture_review::ReviewReceipt;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CaptureStatus {
     Queued,
     Running,
+    /// Extracted suggestions are persisted separately until the user approves them.
+    AwaitingReview,
     /// `held`: results parked for duplicate review instead of added.
     Done {
         added: u32,
@@ -29,6 +36,12 @@ pub struct Capture {
     pub image: String,
     pub status: CaptureStatus,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<CaptureReview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review_receipt: Option<ReviewReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review_saved_from: Option<String>,
 }
 
 /// One thing that happened to a todo, appended through `Todo::log` only.
@@ -698,7 +711,7 @@ impl Store {
     }
 
     pub fn create_capture(&self, id: String, image: String) -> std::io::Result<Capture> {
-        let capture = Capture { id, image, status: CaptureStatus::Queued, created_at: Utc::now() };
+        let capture = Capture { id, image, status: CaptureStatus::Queued, created_at: Utc::now(), review: None, review_receipt: None, review_saved_from: None };
         self.mutate(|d| d.captures.push(capture.clone()))?;
         Ok(capture)
     }
@@ -712,14 +725,17 @@ impl Store {
     }
 
     /// Failed or Done → Queued, so a capture can be analyzed again (e.g. it found nothing, or its
-    /// todos were deleted). Returns None when the capture is missing or still in progress.
+    /// todos were deleted). Awaiting drafts must be explicitly approved or discarded first.
     pub fn retry(&self, capture_id: &str) -> std::io::Result<Option<Capture>> {
         self.mutate(|d| {
             let c = d.captures.iter_mut().find(|c| c.id == capture_id)?;
-            if matches!(c.status, CaptureStatus::Queued | CaptureStatus::Running) {
+            if matches!(c.status, CaptureStatus::Queued | CaptureStatus::Running | CaptureStatus::AwaitingReview) {
                 return None;
             }
             c.status = CaptureStatus::Queued;
+            c.review = None;
+            c.review_receipt = None;
+            c.review_saved_from = None;
             Some(c.clone())
         })
     }
@@ -735,7 +751,8 @@ impl Store {
         })
     }
 
-    /// Appends the remote result and marks the capture Done. A title this capture already produced is
+    /// Legacy import/test helper. Production extraction must call `stage_review` instead.
+    /// Appends the supplied result and marks the capture Done. A title this capture already produced is
     /// skipped (re-analysis reads the same evidence again). One that looks like another listed todo,
     /// including one earlier in this same result, is held for review. Returns how many were added.
     pub fn complete(&self, capture_id: &str, items: Vec<ExtractedTodo>) -> std::io::Result<u32> {

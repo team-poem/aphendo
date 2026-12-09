@@ -1,7 +1,15 @@
 import type { Character } from "./pet-settings";
 import type { Todo } from "./todo-detail";
 
-export type Reaction = { character: Character; key: string; line: string; todoIds: string[] };
+export type Reaction = {
+  character: Character;
+  key: string;
+  line: string;
+  todoIds: string[];
+  /** A capture notification opens its saved original or review, rather than choosing an unrelated task. */
+  captureId?: string;
+  capturePhase?: "queued" | "running" | "awaiting_review" | "done" | "failed";
+};
 
 const OVERDUE_PER_POLL = 3;
 const BUSY_THRESHOLD = 3;
@@ -41,7 +49,7 @@ export function reactions(prev: Todo[] | null, next: Todo[], today: string, seen
   const doing = open.filter((t) => t.started_at).sort((a, b) => b.started_at!.localeCompare(a.started_at!))[0];
   if (doing) {
     const key = `doing:${doing.id}:${today}`;
-    if (!seen.has(key)) out.push({ character: "eaty", key, line: `지금은 "${doing.title}" 하는 중`, todoIds: [doing.id] });
+    if (!seen.has(key)) out.push({ character: "weaty", key, line: `지금은 "${doing.title}" 하는 중`, todoIds: [doing.id] });
   }
 
   if (prev) {
@@ -49,7 +57,7 @@ export function reactions(prev: Todo[] | null, next: Todo[], today: string, seen
     for (const t of next) {
       if (!t.done || !wasOpen.has(t.id)) continue;
       const upNext = open.filter((o) => o.id !== t.id).sort(byDue)[0];
-      out.push({ character: "eaty", key: `done:${t.id}`, line: upNext ? `좋아, 다음! "${upNext.title}"` : "좋아, 다음!", todoIds: upNext ? [upNext.id] : [] });
+      out.push({ character: "weaty", key: `done:${t.id}`, line: upNext ? `좋아, 다음! "${upNext.title}"` : "좋아, 다음!", todoIds: upNext ? [upNext.id] : [] });
       out.push({ character: "sophie", key: `cheer:${t.id}`, line: `"${t.title}" 해냈다! 잘했어요!`, todoIds: [t.id] });
     }
   }

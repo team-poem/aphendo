@@ -2,11 +2,14 @@ pub mod doc_text;
 pub mod fixture;
 mod assistant_api;
 mod project_api;
+mod capture_review_api;
 pub mod remote;
 pub mod store;
 
 #[cfg(test)]
 mod trash_api_tests;
+#[cfg(test)]
+mod capture_review_api_tests;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -66,6 +69,7 @@ pub fn router(dir: PathBuf) -> std::io::Result<Router> {
         .route("/api/captures/{id}/image", get(capture_image))
         .route("/api/captures/{id}", axum::routing::delete(delete_capture))
         .route("/api/captures/{id}/retry", post(retry_capture))
+        .merge(capture_review_api::routes())
         .route("/api/todos", post(add_todo))
         .route("/api/calls", post(add_call))
         .route("/api/calls/{id}", patch(link_call).delete(delete_call))
@@ -165,7 +169,7 @@ async fn retry_capture(State(app): State<App>, Path(id): Path<String>) -> ApiRes
             tokio::spawn(run(app, capture.clone()));
             Ok((StatusCode::ACCEPTED, Json(capture)).into_response())
         }
-        None => Err((StatusCode::CONFLICT, "분석 중인 캡처는 다시 분석할 수 없음".into())),
+        None => Err((StatusCode::CONFLICT, "없거나 분석 중인 캡처, 확인을 기다리는 캡처는 다시 분석할 수 없습니다. 추출 내용을 먼저 등록하거나 버려주세요.".into())),
     }
 }
 
@@ -374,7 +378,7 @@ async fn run(app: App, capture: Capture) {
         let cfg = remote::Config::load(&app.dir)?;
         let today = chrono::Local::now().date_naive();
         let todos = remote::extract_todos(&cfg, &bytes, mime_for(&capture.image), today).await?;
-        app.store.complete(&capture.id, todos).map_err(|e| e.to_string())
+        app.store.stage_review(&capture.id, todos).map_err(|e| e.to_string())
     }
     .await;
     if let Err(error) = outcome {
@@ -428,7 +432,7 @@ pub(crate) mod tests {
                 SOPHIE_REPLY_STARTED.notify_one();
                 let _ = tokio::time::timeout(std::time::Duration::from_secs(5), SOPHIE_REPLY_CONTINUE.notified()).await;
             }
-            let reply = if a.message.starts_with("당신은 Mozzi의 업무 비서 쏘피입니다.") {
+            let reply = if a.message.starts_with("당신은 Mozzi의 업무 비서 모찌입니다.") {
                 serde_json::json!({ "reply": ids.join(","), "suggestions": [{ "title": "심사지 작성", "detail": "사용자 확인 전 초안", "due": "2026-12-04" }] }).to_string()
             } else { ids.join(",") };
             Ok(rmcp::model::CallToolResult::structured(serde_json::json!({ "reply": reply })))
