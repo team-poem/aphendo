@@ -70,12 +70,15 @@ fn read_file(data_dir: &Path) -> Result<Config, String> {
 }
 
 impl Config {
-    /// Token from `config.json` in the data dir, then `MCP_TOKEN` env.
+    /// Token from `config.json` in the data dir, then `MCP_TOKEN` env, then the token baked in at build
+    /// time (`MOZZI_DEFAULT_TOKEN`), which lets event attendees try the AI without being handed one.
     /// Read per job so a saved token takes effect without a restart.
     pub fn load(data_dir: &Path) -> Result<Self, String> {
         let file = read_file(data_dir)?;
         Ok(Config {
-            mcp_token: nonempty(file.mcp_token).or_else(|| nonempty(std::env::var("MCP_TOKEN").ok())),
+            mcp_token: nonempty(file.mcp_token)
+                .or_else(|| nonempty(std::env::var("MCP_TOKEN").ok()))
+                .or_else(|| nonempty(option_env!("MOZZI_DEFAULT_TOKEN").map(String::from))),
         })
     }
 
