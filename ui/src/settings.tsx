@@ -66,6 +66,26 @@ function Update() {
   );
 }
 
+/** Desktop only. Applies at once through the OS login entry, so there is nothing to 저장. */
+function AutoStart() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    tauri?.core.invoke<boolean>("plugin:autostart|is_enabled").then(setOn, () => {});
+  }, []);
+  if (on === null) return null;
+
+  const toggle = async (next: boolean) => {
+    setOn(next);
+    await tauri!.core.invoke(next ? "plugin:autostart|enable" : "plugin:autostart|disable").catch(() => setOn(!next));
+  };
+  return (
+    <label className="mb-3 flex items-center gap-2 border-b border-white/[0.06] pb-3 text-sm">
+      <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
+      Windows 시작 시 자동 실행
+    </label>
+  );
+}
+
 export async function fetchConfig(): Promise<ConfigView | null> {
   const r = await fetch(`${API}/api/config`).catch(() => null);
   return r?.ok ? r.json() : null;
@@ -378,6 +398,7 @@ export function Settings({
         <ThemePicker value={draft} onChange={setDraft} />
         <PetCharacters />
         <PetLooks />
+        <AutoStart />
         <Update />
         <label className="mb-3 block text-xs text-white/50">
           토큰

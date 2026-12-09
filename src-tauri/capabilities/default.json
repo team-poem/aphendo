@@ -13,6 +13,7 @@
     "core:window:allow-set-position",
     "core:window:allow-set-min-size",
     "core:window:allow-set-always-on-top",
-    "updater:default"
+    "updater:default",
+    "autostart:default"
   ]
 }
