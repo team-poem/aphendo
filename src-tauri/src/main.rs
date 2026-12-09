@@ -209,6 +209,8 @@ fn take_pet_todos(pending: State<PendingPetTodos>) -> Result<Option<Vec<String>>
     Ok(pending.todo_ids.lock().map_err(err)?.take())
 }
 
+const AUTOSTART_ARG: &str = "--autostart";
+
 const PET_SIZE: (f64, f64) = (240.0, 200.0);
 
 /// Idempotent. The pet sits at the bottom-right of the primary monitor's work area, clear of the taskbar and dock.
@@ -310,6 +312,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().arg(AUTOSTART_ARG).build())
         .invoke_handler(tauri::generate_handler![
             start_snip,
             open_weekly,
@@ -337,11 +340,17 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .setup(|_app| {
+        .setup(|app| {
             #[cfg(windows)]
-            if let Some(window) = _app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window("main") {
                 if let Err(e) = set_taskbar_icon(&window) {
                     eprintln!("taskbar icon failed: {e}");
+                }
+            }
+            // Started at login: wait in the taskbar instead of opening over whatever the user does first.
+            if std::env::args().any(|a| a == AUTOSTART_ARG) {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.minimize();
                 }
             }
             // ponytail: a second instance fails to bind and its window talks to the first one's server.
