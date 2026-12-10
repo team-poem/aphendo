@@ -2,8 +2,10 @@ import { StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type
 import { createRoot } from "react-dom/client";
 import { endOfDay, endOfMonth, endOfWeek, format, isSameMonth, isToday, isWithinInterval, startOfDay, startOfMonth, startOfToday, startOfWeek } from "date-fns";
 import { ko } from "date-fns/locale";
-import { AlertTriangle, BarChart3, Camera, FolderKanban, ChevronLeft, ChevronRight, Copy, Home, Images, List, Maximize2, Menu, MessageCircle, Minus, NotebookPen, PawPrint, Plus, Search, Settings as Gear, Shrink, Trash2, X } from "lucide-react";
-import { API, imageUrl, type CallNote, type Capture, type RestoreResult, type TrashItem, type TrashHistory } from "./api";
+import { AlertTriangle, Camera, FolderKanban, ChevronLeft, ChevronRight, Copy, Home, Images, List, Maximize2, Menu, MessageCircle, Minus, NotebookPen, PawPrint, Plus, Search, Settings as Gear, Shrink, Square, Trash2, X } from "lucide-react";
+import { API, imageUrl, type CallNote, type Capture, type CaptureRegistrationResult, type RestoreResult, type TrashItem, type TrashHistory } from "./api";
+import { CaptureReview } from "./capture-review";
+import { CaptureImage } from "./capture-image";
 import { outsideProjectNotice, Trash } from "./trash";
 import { BrandMark } from "./brand-mark";
 import { ChatPanel } from "./chat-panel";
@@ -44,7 +46,7 @@ declare global {
     __TAURI__?: {
       core: { invoke(cmd: string, args?: object): Promise<unknown> };
       app: { getVersion(): Promise<string> };
-      event: { listen(event: string, handler: () => void): Promise<() => void> };
+      event: { listen(event: string, handler: (e: { payload: unknown }) => void): Promise<() => void> };
       window: {
         getCurrentWindow(): TauriWindow;
         LogicalSize: new (w: number, h: number) => unknown;
@@ -58,6 +60,11 @@ declare global {
 type TauriWindow = {
   close(): Promise<void>;
   minimize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  maximize(): Promise<void>;
+  unmaximize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  onResized(handler: () => void): Promise<() => void>;
   hide(): Promise<void>;
   startDragging(): Promise<void>;
   setSize(s: unknown): Promise<void>;
@@ -222,12 +229,12 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 function Chip({ c }: { c: Capture }) {
   const s = c.status;
   const held = s.kind === "done" && s.held ? ` · 중복 확인 ${s.held}` : "";
-  // "할일 N개 추출", not "완료": this counts what was read from the capture, not work the user finished.
-  const label = { queued: "분석 대기", running: "분석중…", done: `할일 ${s.kind === "done" ? s.added : 0}개 추출${held}`, failed: "분석 실패 · 재시도" }[s.kind];
+  const registered = s.kind === "done" ? s.added : 0;
+  const label = { queued: "분석 대기", running: "분석 중…", awaiting_review: `내용 확인 ${c.review?.items.length ?? 0}건`, done: registered || held ? `등록 ${registered}건${held}` : "분석 완료 · 등록된 업무 없음", failed: "분석 실패 · 재시도" }[s.kind];
   const title = `${new Date(c.created_at).toLocaleTimeString("ko-KR")}${s.kind === "failed" ? `\n${s.error}` : ""}`;
   const cls = cn(
     "rounded px-1.5 py-0.5 text-[11px] font-medium leading-none",
-    { queued: "bg-black/60 text-[#fff]", running: "bg-sky-600 text-[#fff]", done: "bg-black/60 text-[#fff]", failed: "bg-red-600 text-[#fff]" }[s.kind],
+    { queued: "bg-black/60 text-[#fff]", running: "bg-sky-600 text-[#fff]", awaiting_review: "bg-amber-700 text-[#fff]", done: "bg-black/60 text-[#fff]", failed: "bg-red-600 text-[#fff]" }[s.kind],
   );
   if (s.kind !== "failed") return <span className={cls} title={title}>{label}</span>;
   return (
@@ -347,10 +354,9 @@ function CaptureList({ captures, onView, onClose }: { captures: Capture[]; onVie
   );
 }
 
-function CaptureView({ c, todos, onClose }: { c: Capture; todos: Todo[]; onClose: () => void }) {
+function CaptureView({ c, todos, onClose, onOpenImage, onReview }: { c: Capture; todos: Todo[]; onClose: () => void; onOpenImage: (id: string) => void; onReview: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayer(onClose, ref);
-  const [full, setFull] = useState(false);
   const [sure, setSure] = useState(false);
   const finished = c.status.kind === "done" || c.status.kind === "failed";
   return (
@@ -362,6 +368,8 @@ function CaptureView({ c, todos, onClose }: { c: Capture; todos: Todo[]; onClose
         <span className="text-white/50">{new Date(c.created_at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</span>
         <Chip c={c} />
         <span className="flex-1" />
+        <button className={toolBtn} onClick={() => onOpenImage(c.id)}>원본 새 창</button>
+        {c.status.kind === "awaiting_review" && <button className={cn(toolBtn, "bg-orange-500 text-[#fff]")} onClick={() => onReview(c.id)}>내용 확인 후 등록</button>}
         {finished && (
           <button
             className="rounded-sm border border-white/[0.1] px-2 py-1 text-xs text-white/70 hover:bg-white/10 hover:text-white"
@@ -388,12 +396,12 @@ function CaptureView({ c, todos, onClose }: { c: Capture; todos: Todo[]; onClose
       <img
         src={imageUrl(c.id)}
         alt="캡처 이미지"
-        title={full ? "축소" : "원래 크기로 확대"}
-        onClick={() => setFull(!full)}
-        className={cn("mx-auto cursor-zoom-in p-3", full ? "max-w-none cursor-zoom-out" : "max-h-[60vh] max-w-full object-contain")}
+        title="원본 새 창으로 보기"
+        onClick={() => onOpenImage(c.id)}
+        className="mx-auto max-h-[60vh] max-w-full cursor-zoom-in object-contain p-3"
       />
       <h2 className="px-4 pt-2 text-sm font-semibold text-white/60">
-        {todos.length ? `이 캡처의 할일 ${todos.length}` : "이 캡처에서 나온 할일이 없습니다. 위의 다시 분석을 눌러 보세요."}
+        {todos.length ? `이 캡처의 할일 ${todos.length}` : c.status.kind === "awaiting_review" ? "아직 업무로 등록되지 않았습니다. 내용을 확인한 뒤 등록해 주세요." : c.status.kind === "queued" || c.status.kind === "running" ? "캡처를 분석하고 있습니다. 분석 후 내용을 확인할 수 있습니다." : "이 캡처에 연결된 할일이 없습니다."}
       </h2>
       <ul className="p-2">
         {todos.map((t) => (
@@ -408,24 +416,9 @@ function CaptureView({ c, todos, onClose }: { c: Capture; todos: Todo[]; onClose
 function ImageViewer({ c, onClose }: { c: Capture; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayer(onClose, ref);
-  const [full, setFull] = useState(false);
   return (
-    <div ref={ref} tabIndex={-1} role="dialog" aria-label="원본 캡처" className="absolute inset-0 z-50 flex flex-col bg-black/90 outline-none" onClick={onClose}>
-      <div className="flex items-center gap-3 p-3 text-sm text-[#fff]">
-        <span className="flex-1">{format(new Date(c.created_at), "yyyy. M. d. (EEE) HH:mm 캡처", { locale: ko })}</span>
-        <button className="rounded p-1 hover:bg-white/20" style={{ color: "#fff" }} title="닫기 (Esc)" aria-label="닫기" onClick={onClose}>
-          <X size={20} />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto p-3" onClick={(e) => e.stopPropagation()}>
-        <img
-          src={imageUrl(c.id)}
-          alt="원본 캡처"
-          title={full ? "화면에 맞추기" : "원래 크기로"}
-          onClick={() => setFull(!full)}
-          className={cn("mx-auto", full ? "max-w-none cursor-zoom-out" : "max-h-full max-w-full cursor-zoom-in object-contain")}
-        />
-      </div>
+    <div ref={ref} tabIndex={-1} role="dialog" aria-label="원본 캡처" className="absolute inset-0 z-50 flex flex-col bg-background outline-none">
+      <CaptureImage key={c.id} id={c.id} onClose={onClose} />
     </div>
   );
 }
@@ -471,10 +464,15 @@ function AppVersion() {
 // The mini view: a narrow portrait window kept above other windows. Leaving it restores the size it had.
 // Both ways the right edge stays put, so the window grows and shrinks toward the left.
 let fullSize: { width: number; height: number } | null = null;
+let fullWasMaximized = false;
 async function setCompactWindow(on: boolean) {
   if (!tauri) return;
   const w = tauri.window.getCurrentWindow();
   const size = (width: number, height: number) => new tauri.window.LogicalSize(width, height);
+  if (on) {
+    fullWasMaximized = await w.isMaximized();
+    if (fullWasMaximized) await w.unmaximize();
+  }
   const [inner, scale, pos, monitor] = await Promise.all([w.innerSize(), w.scaleFactor(), w.outerPosition(), tauri.window.currentMonitor()]);
   const next = on ? { width: 260, height: 420 } : (fullSize ?? { width: 1100, height: 760 });
   if (on) fullSize = { width: inner.width / scale, height: inner.height / scale };
@@ -483,6 +481,32 @@ async function setCompactWindow(on: boolean) {
   const x = Math.max(monitor?.position.x ?? 0, pos.x + inner.width - Math.round(next.width * scale));
   await w.setPosition(new tauri.window.PhysicalPosition(x, pos.y));
   await w.setAlwaysOnTop(on);
+  if (!on && fullWasMaximized) await w.maximize();
+}
+
+function MaximizeButton() {
+  const [maximized, setMaximized] = useState(false);
+  const [changing, setChanging] = useState(false);
+  useEffect(() => {
+    if (!tauri) return;
+    const win = tauri.window.getCurrentWindow();
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    const sync = () => void win.isMaximized().then((value) => { if (!disposed) setMaximized(value); }).catch(() => {});
+    void win.onResized(sync).then((off) => { if (disposed) off(); else { stop = off; sync(); } }).catch(sync);
+    return () => { disposed = true; stop?.(); };
+  }, []);
+  if (!tauri) return null;
+  const label = maximized ? "원래 크기로 복원" : "최대화";
+  return <button className={iconBtn} title={label} aria-label={label} disabled={changing} onClick={async () => {
+    setChanging(true);
+    try {
+      const win = tauri.window.getCurrentWindow();
+      await win.toggleMaximize();
+      setMaximized(await win.isMaximized());
+    } catch (e) { setMsg(`창 크기를 변경하지 못했습니다: ${e}`); }
+    finally { setChanging(false); }
+  }}>{maximized ? <Copy size={16} /> : <Square size={16} />}</button>;
 }
 
 function CompactView({ todos, onExpand }: { todos: Todo[]; onExpand: () => void }) {
@@ -782,9 +806,11 @@ function App() {
     if (scope !== "now" && !(due && inSpan(dueDate(due)))) setScope("now");
   };
   const [compact, setCompact] = useState(false);
+  const compactChanging = useRef(false);
   const compactMode = (on: boolean) => {
-    setCompact(on);
-    setCompactWindow(on).catch((e) => setMsgState(`창 크기 변경 실패: ${e}`));
+    if (compactChanging.current) return;
+    compactChanging.current = true;
+    setCompactWindow(on).then(() => setCompact(on)).catch((e) => setMsgState(`창 크기 변경 실패: ${e}`)).finally(() => { compactChanging.current = false; });
   };
   const [dayOpen, setDayOpen] = useState<Date | null>(null);
   const [staged, setStaged] = useState<Blob[] | null>(null);
@@ -794,6 +820,40 @@ function App() {
   takeDocument = page === "projects" ? (f) => setDoc((d) => d ?? f) : null;
   const [viewing, setViewing] = useState<string | null>(null);
   const [enlarged, setEnlarged] = useState<string | null>(null);
+  const [captureReviewId, setCaptureReviewId] = useState<string | null>(null);
+  const [captureQueue, setCaptureQueue] = useState<string[]>([]);
+  const [captureNotice, setCaptureNotice] = useState<CaptureRegistrationResult | null>(null);
+  const [captureNavigationError, setCaptureNavigationError] = useState("");
+  const [captureRetry, setCaptureRetry] = useState(0);
+  const openOriginal = (id: string) => {
+    if (tauri) {
+      void tauri.core.invoke("open_capture_image", { captureId: id }).catch((e) => {
+        setMsgState(`원본 새 창을 열지 못해 현재 창에 표시합니다: ${e}`);
+        setEnlarged(id);
+      });
+    } else {
+      const popup = window.open(`/capture-image.html?id=${encodeURIComponent(id)}`, "mozzi-capture-image", "width=1000,height=800");
+      if (popup) popup.focus();
+      else setEnlarged(id);
+    }
+  };
+  const openCaptureReview = (id: string) => {
+    setCaptureQueue((queue) => queue.filter((item) => item !== id));
+    setCaptureNavigationError("");
+    setViewing(null);
+    setCapturesOpen(false);
+    setCaptureReviewId(id);
+    if (compact) compactMode(false);
+  };
+  const openCaptureHistory = (id: string) => {
+    setCapturesOpen(false);
+    setViewing(id);
+    openOriginal(id);
+  };
+  const closeCaptureReview = () => {
+    setCaptureQueue((queue) => queue.filter((item) => item !== captureReviewId));
+    setCaptureReviewId(null);
+  };
   const [capturesOpen, setCapturesOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<Date | null>(null);
@@ -834,7 +894,7 @@ function App() {
     setSophieQueue((queue) => sameSophieSuggestion(sophieDraftRef.current, draft) || queue.some((item) => sameSophieSuggestion(item, draft)) ? queue : [...queue, draft]);
   };
   const openSophie = () => {
-    if (tauri) void tauri.core.invoke("open_sophie").catch(() => setMsgState("쏘피 대화창을 열지 못했습니다. 다시 눌러 주세요."));
+    if (tauri) void tauri.core.invoke("open_sophie").catch(() => setMsgState("모찌 대화창을 열지 못했습니다. 다시 눌러 주세요."));
     else setSophieOpen(true);
   };
   const reviewSophieSuggestion = (draft: SophieSuggestion) => {
@@ -850,6 +910,37 @@ function App() {
     setPetError("");
     setPetRequest({ ids, serial: ++petSerial.current });
   };
+  useEffect(() => {
+    if (!tauri) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    let draining = false;
+    let again = false;
+    const take = async () => {
+      if (disposed) return;
+      if (draining) { again = true; return; }
+      draining = true;
+      try {
+        do {
+          again = false;
+          const id = await tauri.core.invoke("take_capture_review");
+          // Keep a consumed request even when StrictMode replaces this listener.
+          if (typeof id === "string" && id) {
+            setCaptureQueue((queue) => queue.includes(id) ? queue : [...queue, id]);
+            setCaptureNavigationError("");
+            again = true;
+          }
+        } while (again && !disposed);
+      } catch {
+        if (!disposed) setMsgState("담찌의 캡처 안내를 연결하지 못했습니다. 캡처 목록에서 다시 확인해 주세요.");
+      } finally { draining = false; }
+    };
+    void tauri.event.listen("capture-review-navigation", take).then((off) => {
+      if (disposed) off();
+      else { stop = off; void take(); }
+    }).catch(() => { if (!disposed) setMsgState("캡처 알림을 연결하지 못했습니다. 캡처 목록에서 확인해 주세요."); });
+    return () => { disposed = true; stop?.(); };
+  }, []);
   useEffect(() => {
     if (!tauri) return;
     let disposed = false;
@@ -911,7 +1002,7 @@ function App() {
           }
         } while (again && !disposed);
       } catch {
-        if (!disposed) setMsgState("쏘피의 등록안을 받지 못했습니다. 대화창에서 다시 확인해 주세요.");
+        if (!disposed) setMsgState("모찌의 등록안을 받지 못했습니다. 대화창에서 다시 확인해 주세요.");
       } finally {
         draining = false;
       }
@@ -920,8 +1011,18 @@ function App() {
       if (disposed) stop();
       else { unlisten = stop; void take(); }
     }).catch(() => {
-      if (!disposed) setMsgState("쏘피의 등록안 연결을 준비하지 못했습니다. 앱을 다시 열어 주세요.");
+      if (!disposed) setMsgState("모찌의 등록안 연결을 준비하지 못했습니다. 앱을 다시 열어 주세요.");
     });
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
+  useEffect(() => {
+    if (!tauri) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    tauri.event.listen("open-page", (e) => { if (e.payload === "weekly") setPage("weekly"); }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    }).catch(() => {});
     return () => { disposed = true; unlisten?.(); };
   }, []);
   const [lastOpenedId, setLastOpenedId] = useState<string>();
@@ -1021,15 +1122,61 @@ function App() {
   }, []);
 
   const pending = state.pending ?? [];
-  const busy = !!(doc || editing || adding || finishing || settingsOpen || staged || dayOpen || capturesOpen || viewing || enlarged || drawer || sideOpen || trashOpen);
+  const captureReviews = state.captures.filter((capture) => capture.status.kind === "awaiting_review");
+  const reviewingCapture = state.captures.find((capture) => capture.id === captureReviewId);
+  useEffect(() => {
+    if (captureReviewId && !reviewingCapture) {
+      setCaptureReviewId(null);
+      setMsgState("확인 중이던 캡처를 찾을 수 없습니다. 휴지통으로 이동했는지 확인해 주세요.");
+    }
+  }, [captureReviewId, reviewingCapture]);
+  const busy = !!(doc || editing || adding || finishing || settingsOpen || staged || dayOpen || capturesOpen || viewing || enlarged || drawer || sideOpen || trashOpen || captureReviewId);
   const petBlocked = busy || reviewOpen || chatOpen || sophieOpen;
   const petBlockedRef = useRef(petBlocked);
   petBlockedRef.current = petBlocked;
+  const captureBlocked = petBlocked || !!petRequest || !!petChoices || !!sophieQueue.length;
+  const captureBlockedRef = useRef(captureBlocked);
+  captureBlockedRef.current = captureBlocked;
+  const observedReviews = useRef(new Set<string>());
+  useEffect(() => {
+    const waiting = state.captures.filter((capture) => capture.status.kind === "awaiting_review").map((capture) => capture.id);
+    const fresh = waiting.filter((id) => !observedReviews.current.has(id));
+    observedReviews.current = new Set(waiting);
+    if (fresh.length) setCaptureQueue((queue) => [...new Set([...queue, ...fresh])]);
+  }, [state.captures]);
+  useEffect(() => {
+    if (!captureQueue.length || captureNavigationError) return;
+    if (compact && !(editing || staged || finishing || enlarged || captureReviewId)) {
+      compactMode(false);
+      return;
+    }
+    if (captureBlocked) return;
+    const controller = new AbortController();
+    const id = captureQueue[0];
+    void (async () => {
+      try {
+        const response = await fetch(`${API}/api/state`, { signal: controller.signal });
+        if (!response.ok) throw new Error("state unavailable");
+        const latest: State = await response.json();
+        if (controller.signal.aborted || captureBlockedRef.current) return;
+        stateEpoch.current++;
+        setState(latest);
+        setCaptureQueue((queue) => queue.filter((item) => item !== id));
+        const capture = latest.captures.find((item) => item.id === id);
+        if (!capture) setMsgState("이 캡처를 찾을 수 없습니다. 휴지통으로 이동했는지 확인해 주세요.");
+        else if (capture.status.kind === "awaiting_review" || capture.status.kind === "queued" || capture.status.kind === "running") setCaptureReviewId(id);
+        else setViewing(id);
+      } catch {
+        if (!controller.signal.aborted) setCaptureNavigationError("캡처 내용을 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.");
+      }
+    })();
+    return () => controller.abort();
+  }, [captureQueue, captureBlocked, compact, captureNavigationError, captureRetry, editing, staged, finishing, enlarged, captureReviewId]);
   useEffect(() => {
     if (!petRequest) return;
     // Compact mode hides drawers/settings. Restore them before checking whether navigation can proceed,
     // but never remount a detail/upload/finish popup that may contain an unfinished edit.
-    if (compact && !(editing || staged || finishing || enlarged)) {
+    if (compact && !(editing || staged || finishing || enlarged || captureReviewId)) {
       compactMode(false);
       return;
     }
@@ -1064,10 +1211,10 @@ function App() {
       }
     })();
     return () => controller.abort();
-  }, [petRequest, petBlocked, compact, editing, staged, finishing, enlarged]);
+  }, [petRequest, petBlocked, compact, editing, staged, finishing, enlarged, captureReviewId]);
   useEffect(() => {
     if (!sophieQueue.length) return;
-    if (compact && !(editing || staged || finishing || enlarged)) {
+    if (compact && !(editing || staged || finishing || enlarged || captureReviewId)) {
       compactMode(false);
       return;
     }
@@ -1076,11 +1223,11 @@ function App() {
     setSophieDraft(sophieQueue[0]);
     setAdding(startOfToday());
     setSophieQueue((queue) => queue.slice(1));
-  }, [sophieQueue, compact, busy, reviewOpen, chatOpen, sophieOpen, petRequest, petChoices, editing, staged, finishing, enlarged]);
+  }, [sophieQueue, compact, busy, reviewOpen, chatOpen, sophieOpen, petRequest, petChoices, editing, staged, finishing, enlarged, captureReviewId]);
   // New look-alikes open the check by themselves, unless the user is in the middle of another popup.
   const seenPending = useRef(0);
   useEffect(() => {
-    if (pending.length > seenPending.current && !busy && !sophieOpen && !sophieQueue.length) setReviewOpen(true);
+    if (pending.length > seenPending.current && !busy && !sophieOpen && !sophieQueue.length && !captureNotice) setReviewOpen(true);
     seenPending.current = pending.length;
   }, [pending.length]);
 
@@ -1152,7 +1299,7 @@ function App() {
   useEffect(() => { if (page === "home") calendarViewport.current?.scrollTo({ top: 0 }); }, [page, view, period]);
 
   const detail = edited && (
-    <TodoDetail key={edited.id} todo={edited} captureIds={liveCaptures(edited)} onClose={() => setEditing(null)} onChanged={refresh} onReopen={showReopened} onFinish={setFinishing} onOpenCapture={setEnlarged} parent={actions.parentOf(edited)} calls={state.calls} projects={state.projects} onDeleted={notifyTrashed} history={state.history?.filter((h) => h.entity_id === edited.id)} />
+    <TodoDetail key={edited.id} todo={edited} captureIds={liveCaptures(edited)} onClose={() => setEditing(null)} onChanged={refresh} onReopen={showReopened} onFinish={setFinishing} onOpenCapture={openOriginal} parent={actions.parentOf(edited)} calls={state.calls} projects={state.projects} onDeleted={notifyTrashed} history={state.history?.filter((h) => h.entity_id === edited.id)} />
   );
   const confirmUpload = staged && <ConfirmUpload images={staged} onClose={() => setStaged(null)} />;
   const finish = finishing && <FinishTodo key={finishing.id} todo={finishing} captureIds={liveCaptures(finishing)} onClose={() => setFinishing(null)} onChanged={refresh} />;
@@ -1166,7 +1313,7 @@ function App() {
       onClose={() => setPeek(null)}
       onOpenCapture={(id) => {
         setPeek(null);
-        setEnlarged(id);
+        openOriginal(id);
       }}
     />
   );
@@ -1182,7 +1329,7 @@ function App() {
       )}
       {!!sophieQueue.length && !petRequest && (
         <div role="status" className="absolute bottom-3 left-1/2 z-50 flex max-w-[90%] -translate-x-1/2 items-start gap-2 rounded-md border border-orange-500/40 bg-popup px-3 py-2 text-sm shadow-xl">
-          <span>쏘피의 등록안 {sophieQueue.length}개가 기다리고 있습니다. 현재 창을 닫으면 내용을 확인할 수 있습니다.</span>
+          <span>모찌의 등록안 {sophieQueue.length}개가 기다리고 있습니다. 현재 창을 닫으면 내용을 확인할 수 있습니다.</span>
           <button type="button" className="shrink-0 underline" onClick={() => setSophieQueue([])}>취소</button>
         </div>
       )}
@@ -1211,7 +1358,6 @@ function App() {
         {detail}
         {confirmUpload}
         {finish}
-        {enlargedView}
         {evidence}
         {undoToast}
         {petNavigation}
@@ -1245,7 +1391,6 @@ function App() {
           ["목록", List, drawer, () => setDrawer(!drawer)],
           ["검색", Search, page === "search", () => setPage("search")],
           ["프로젝트", FolderKanban, page === "projects", () => setPage("projects")],
-          ["통계", BarChart3, page === "stats", () => setPage("stats")],
           ["주간업무", NotebookPen, page === "weekly", () => setPage("weekly")],
           [trashLoading ? "불러오는 중" : "휴지통", Trash2, trashOpen, () => { if (!trashLoading) void openTrash(); }],
           ["환경설정", Gear, settingsOpen, () => setSettingsOpen(true)],
@@ -1254,7 +1399,7 @@ function App() {
         <button
           key={label}
           type="button"
-          aria-current={active && (label === "홈" || label === "프로젝트" || label === "통계" || label === "주간업무") ? "page" : undefined}
+          aria-current={active && (label === "홈" || label === "프로젝트" || label === "주간업무") ? "page" : undefined}
           aria-pressed={label === "목록" ? drawer : undefined}
           onClick={() => {
             go();
@@ -1325,14 +1470,15 @@ function App() {
     <>
     {compact ? compactView : <div className="relative flex h-full flex-col">
       <header onMouseDown={dragWindow} className="flex shrink-0 select-none items-start gap-2 border-b border-white/[0.08] px-3 py-2">
+        {/* The window controls sit outside this wrapping row, so a longer period title never pushes them to a second line. */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <button className={cn(iconBtn, page === "home" ? "lg:hidden" : "md:hidden")} title="메뉴·달력·오늘 할 일 열기" aria-label="왼쪽 영역 열기" onClick={() => setSideOpen(true)}>
           <Menu size={18} />
         </button>
-        <h1 className="mr-1 flex items-center gap-1.5 text-sm font-semibold">
+        <h1 className="mr-1 flex max-w-full flex-wrap items-center gap-1.5 text-sm font-semibold">
           <BrandMark size={24} />
-          Aphendo
-          <AppVersion />
+          <span className="sr-only sm:not-sr-only">Mozzi</span>
+          <span className="hidden sm:inline"><AppVersion /></span>
           {open.length > 0 && <span className="ml-1.5 rounded-full bg-orange-500 px-1.5 text-xs text-[#fff]">{open.length}</span>}
         </h1>
         {page === "home" ? (
@@ -1348,9 +1494,9 @@ function App() {
             <ChevronRight size={18} />
           </button>
         </div>
-        <h2 className="text-base font-semibold tabular-nums">{period}</h2>
+        <h2 className="max-w-full break-words text-base font-semibold tabular-nums">{period}</h2>
         <div role="group" aria-label="보기" className="flex rounded-md border border-white/[0.12] p-0.5">
-          {(["month", "week", "day"] as const).map((v) => (
+          {(["day", "week", "month"] as const).map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -1378,9 +1524,10 @@ function App() {
         </button>
         <button className={toolBtn} title="캡처한 이미지 목록" onClick={() => setCapturesOpen(true)}>
           <Images size={15} />
-          <span className="max-sm:sr-only">캡처 목록</span>
+          <span className="max-xl:sr-only">캡처 목록</span>
           <span className="tabular-nums text-white/50">{state.captures.length}</span>
         </button>
+        {captureReviews.length > 0 && <button className={cn(toolBtn, "border-amber-600/60")} title="AI가 읽은 내용을 확인한 뒤 업무로 등록합니다" onClick={() => openCaptureReview(captureReviews[0].id)}>인식 확인 {captureReviews.length}</button>}
         {pending.length > 0 && (
           <button className={cn(toolBtn, "border-orange-500/60 text-orange-300 light:text-orange-700")} title="이미 있는 업무와 비슷해서 보류한 업무" onClick={() => setReviewOpen(true)}>
             <Copy size={15} />
@@ -1388,15 +1535,17 @@ function App() {
           </button>
         )}
         <UpdateButton />
-        <button className={cn(toolBtn, sophieOpen && "bg-orange-500/15 text-orange-300 light:text-orange-700")} title="쏘피와 대화" aria-label="쏘피와 대화" onClick={openSophie}>
+        <button className={cn(toolBtn, sophieOpen && "bg-orange-500/15 text-orange-300 light:text-orange-700")} title="모찌와 대화" aria-label="모찌와 대화" onClick={openSophie}>
           <MessageCircle size={16} />
-          쏘피
+          모찌
         </button>
         {extras.chat && (
           <button className={cn(iconBtn, "press-squash", chatOpen && "bg-orange-500/15 text-orange-300 light:text-orange-700")} title="캐릭터와 대화" aria-label="캐릭터와 대화" aria-pressed={chatOpen} onClick={() => setChatOpen(!chatOpen)}>
             <MessageCircle size={17} />
           </button>
         )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
         {tauri && (
           <button className={cn(iconBtn, petOn && "bg-orange-500/15 text-orange-300 light:text-orange-700")} title={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-label={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-pressed={petOn} onClick={togglePet}>
             <PawPrint size={17} />
@@ -1412,6 +1561,7 @@ function App() {
             <Minus size={17} />
           </button>
         )}
+        <MaximizeButton />
         {tauri && (
           <button className={iconBtn} title="닫기" aria-label="창 닫기" onClick={() => tauri.window.getCurrentWindow().close()}>
             <X size={17} />
@@ -1465,8 +1615,8 @@ function App() {
           {page === "home" && side}
         </SideOverlay>
       )}
-      {capturesOpen && <CaptureList captures={state.captures} onView={setViewing} onClose={() => setCapturesOpen(false)} />}
-      {view_ && <CaptureView c={view_} todos={state.todos.filter((t) => evidenceOf(t).includes(view_.id))} onClose={() => setViewing(null)} />}
+      {capturesOpen && <CaptureList captures={state.captures} onView={openCaptureHistory} onClose={() => setCapturesOpen(false)} />}
+      {view_ && <CaptureView c={view_} todos={state.todos.filter((t) => evidenceOf(t).includes(view_.id))} onClose={() => setViewing(null)} onOpenImage={openOriginal} onReview={openCaptureReview} />}
       {dayOpen && (
         <DayTodos
           day={dayOpen}
@@ -1480,13 +1630,13 @@ function App() {
         />
       )}
       {confirmUpload}
-      {reviewOpen && <DuplicateReview pending={pending} todos={state.todos} captures={evidenceCaptures} onClose={() => setReviewOpen(false)} onChanged={refresh} onOpenCapture={setEnlarged} />}
+      {reviewOpen && <DuplicateReview pending={pending} todos={state.todos} captures={evidenceCaptures} onClose={() => setReviewOpen(false)} onChanged={refresh} onOpenCapture={openOriginal} />}
       {adding && (
         <TodoDetail
           todo={{ id: "", capture_id: "", title: sophieDraft?.title ?? "", due: sophieDraft ? sophieDraft.due : format(adding, "yyyy-MM-dd"), sender: null, method: null, contact: null, detail: sophieDraft?.detail ?? null, done: false, done_at: null, done_note: null, priority: 0, repeat: null, created_at: "" }}
           captureIds={[]}
           onClose={() => { sophieDraftRef.current = null; setAdding(null); setSophieDraft(null); }}
-          draftNotice={sophieDraft ? "쏘피가 제안한 등록안입니다. 제목·마감일·내용을 확인하고 저장하면 할일에 반영됩니다." : undefined}
+          draftNotice={sophieDraft ? "모찌가 제안한 등록안입니다. 제목·마감일·내용을 확인하고 저장하면 할일에 반영됩니다." : undefined}
           onChanged={refresh}
           onReopen={showReopened}
         />
@@ -1494,7 +1644,6 @@ function App() {
       {detail}
       {finish}
       {settingsOpen && <Settings config={config} theme={theme} onTheme={setTheme} onClose={() => setSettingsOpen(false)} onSaved={setConfig} />}
-      {enlargedView}
       {evidence}
       {trashOpen && <Trash items={trashItems} onRestore={(ids) => changeTrash("restore", ids)} onPurge={(ids) => changeTrash("purge", ids)} onClose={() => setTrashOpen(false)} />}
       {extras.chat && <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} todos={state.todos} selectedId={lastOpenedId} />}
@@ -1508,6 +1657,19 @@ function App() {
       )}
     </div>}
     {sophiePopup}
+    {reviewingCapture && <CaptureReview key={reviewingCapture.id} capture={reviewingCapture} review={reviewingCapture.review ?? null} onClose={closeCaptureReview} onChanged={refresh} onRegistered={(result) => setCaptureNotice(result)} onOpenImage={openOriginal} />}
+    {enlargedView}
+    {!!captureQueue.length && !captureReviewId && <div role="status" className="absolute bottom-3 left-1/2 z-50 flex max-w-[94%] -translate-x-1/2 items-start gap-2 rounded-md border border-amber-600/40 bg-popup px-3 py-2 text-sm shadow-xl">
+      <span className="min-w-0 break-words">{captureNavigationError || (captureBlocked ? "담찌 · 캡처 안내가 있어요. 현재 창을 닫으면 이어서 확인할 수 있어요." : "캡처 내용을 불러오는 중…")}</span>
+      {captureNavigationError && <button className="shrink-0 underline" onClick={() => { setCaptureNavigationError(""); setCaptureRetry((value) => value + 1); }}>다시 시도</button>}
+      <button className="shrink-0 rounded p-0.5 hover:bg-white/10" aria-label="캡처 나중에 확인" title="나중에 확인 · 인식 확인 버튼에서 다시 열기" onClick={() => { setCaptureQueue([]); setCaptureNavigationError(""); }}><X size={14} /></button>
+    </div>}
+    {captureNotice && !captureQueue.length && !petBlocked && !petRequest && !petChoices && <div role="status" className="absolute bottom-3 left-1/2 z-50 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-600/40 bg-popup px-4 py-3 text-sm shadow-xl">
+      <span><strong className="text-[#f4a340] light:text-[#9d5908]">담찌</strong> · {captureNotice.added > 0 ? `업무 ${captureNotice.added}건을 등록했어요.` : "등록된 업무가 없어요."}{captureNotice.held > 0 ? ` ${captureNotice.held}건은 중복 확인을 기다리고 있어요.` : ""}</span>
+      {captureNotice.todo_ids.length > 0 && <button className="font-medium underline" onClick={() => { requestPetTodos(captureNotice.todo_ids); setCaptureNotice(null); }}>등록한 업무 보기</button>}
+      {captureNotice.held > 0 && <button className="font-medium underline" onClick={() => { setReviewOpen(true); setCaptureNotice(null); }}>중복 확인</button>}
+      <button className="ml-auto rounded p-1 hover:bg-white/10" aria-label="등록 안내 닫기" onClick={() => setCaptureNotice(null)}><X size={15} /></button>
+    </div>}
     </>
   );
 }

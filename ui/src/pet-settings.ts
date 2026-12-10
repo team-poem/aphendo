@@ -86,4 +86,4 @@ export const writePet = (p: PetSettings) => {
 };
 
 export const PET_KEY = KEY;
-export const CHARACTER_LABEL: Record<Character, string> = { eaty: "이티", norty: "노티", weaty: "웨티", sophie: "쏘피" };
+export const CHARACTER_LABEL: Record<Character, string> = { eaty: "담찌", norty: "마찌", weaty: "해찌", sophie: "모찌" };

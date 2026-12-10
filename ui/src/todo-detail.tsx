@@ -8,7 +8,8 @@ import { LinkedCalls, ProgressToggle } from "./todo-activity";
 import { Checklist, ProjectLine, Records } from "./todo-records";
 import { cn } from "@/lib/utils";
 import { useLayer } from "./layer";
-import { BrandMark, CompletionCheckbox } from "./brand-mark";
+import { CompletionMark, CompletionCheckbox } from "./brand-mark";
+import { completionStatus } from "./completion-status";
 import type { Change } from "./history";
 import { locate, periodOf, type CheckItem, type Note, type Project } from "./projects";
 
@@ -290,6 +291,8 @@ export function TodoDetail({
               <label className={cn("flex items-center gap-1.5", isNew && "hidden")}>
                 <CompletionCheckbox
                   size={20}
+                  status={completionStatus({ ...form, started_at: todo.started_at })}
+                  aria-label={`${form.title} ${form.done ? "완료 해제" : "완료"}`}
                   checked={form.done}
                   onChange={async (e) => {
                     if (!(e.target.checked && !todo.done && onFinish)) return setForm({ ...form, done: e.target.checked });
@@ -394,7 +397,7 @@ export function FinishTodo({ todo, captureIds, onClose, onChanged }: { todo: Tod
         }}
       >
         <div className="flex items-center gap-2 border-b border-white/[0.06] px-4 py-2.5">
-          <BrandMark size={20} />
+          <CompletionMark size={20} decorative />
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={todo.title}>
             완료 · {todo.title}
           </h2>

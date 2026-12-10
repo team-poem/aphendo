@@ -6,14 +6,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 mod projects;
+mod capture_review;
+#[cfg(test)]
+mod capture_review_tests;
 use projects::ProjectPlace;
 pub use projects::{CheckItem, CheckPatch, Note, Outcome, Project, Refused, SourceDoc, Stage};
+pub use capture_review::{CaptureReview, CaptureReviewItem, ReviewError, ReviewRequest, ReviewResult};
+use capture_review::ReviewReceipt;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CaptureStatus {
     Queued,
     Running,
+    /// Extracted suggestions are persisted separately until the user approves them.
+    AwaitingReview,
     /// `held`: results parked for duplicate review instead of added.
     Done {
         added: u32,
@@ -29,6 +36,12 @@ pub struct Capture {
     pub image: String,
     pub status: CaptureStatus,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<CaptureReview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review_receipt: Option<ReviewReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review_saved_from: Option<String>,
 }
 
 /// One thing that happened to a todo, appended through `Todo::log` only.
@@ -346,6 +359,10 @@ pub struct Report {
     pub planned_end: NaiveDate,
     pub done: Vec<String>,
     pub planned: Vec<String>,
+    /// Finished todos already put into `done`. One the user deleted from the box is not put back.
+    /// None for a report saved before this field; its todos count as already placed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_ids: Option<Vec<String>>,
 }
 
 /// A new todo held back because it looks like one already listed. Nothing is merged or dropped
@@ -694,7 +711,7 @@ impl Store {
     }
 
     pub fn create_capture(&self, id: String, image: String) -> std::io::Result<Capture> {
-        let capture = Capture { id, image, status: CaptureStatus::Queued, created_at: Utc::now() };
+        let capture = Capture { id, image, status: CaptureStatus::Queued, created_at: Utc::now(), review: None, review_receipt: None, review_saved_from: None };
         self.mutate(|d| d.captures.push(capture.clone()))?;
         Ok(capture)
     }
@@ -708,14 +725,17 @@ impl Store {
     }
 
     /// Failed or Done → Queued, so a capture can be analyzed again (e.g. it found nothing, or its
-    /// todos were deleted). Returns None when the capture is missing or still in progress.
+    /// todos were deleted). Awaiting drafts must be explicitly approved or discarded first.
     pub fn retry(&self, capture_id: &str) -> std::io::Result<Option<Capture>> {
         self.mutate(|d| {
             let c = d.captures.iter_mut().find(|c| c.id == capture_id)?;
-            if matches!(c.status, CaptureStatus::Queued | CaptureStatus::Running) {
+            if matches!(c.status, CaptureStatus::Queued | CaptureStatus::Running | CaptureStatus::AwaitingReview) {
                 return None;
             }
             c.status = CaptureStatus::Queued;
+            c.review = None;
+            c.review_receipt = None;
+            c.review_saved_from = None;
             Some(c.clone())
         })
     }
@@ -731,7 +751,8 @@ impl Store {
         })
     }
 
-    /// Appends the remote result and marks the capture Done. A title this capture already produced is
+    /// Legacy import/test helper. Production extraction must call `stage_review` instead.
+    /// Appends the supplied result and marks the capture Done. A title this capture already produced is
     /// skipped (re-analysis reads the same evidence again). One that looks like another listed todo,
     /// including one earlier in this same result, is held for review. Returns how many were added.
     pub fn complete(&self, capture_id: &str, items: Vec<ExtractedTodo>) -> std::io::Result<u32> {
@@ -896,7 +917,7 @@ impl Store {
     /// completion note), and open todos due by the end of the 예정 period, overdue ones included.
     pub fn report_items(&self, start: NaiveDate, end: NaiveDate, planned_end: NaiveDate) -> (Vec<ReportItem>, Vec<ReportItem>) {
         let d = self.data.lock().unwrap();
-        let item = |t: &Todo, note: Option<&String>| ReportItem { title: t.title.clone(), note: note.cloned(), due: t.due };
+        let item = |t: &Todo, note: Option<&String>| ReportItem { id: t.id.clone(), title: t.title.clone(), note: note.cloned(), due: t.due };
         let mut done: Vec<&Todo> = d.todos.iter().filter(|t| t.done_at.is_some_and(|at| (start..=end).contains(&at.with_timezone(&Local).date_naive()))).collect();
         done.sort_by_key(|t| t.done_at);
         let mut planned: Vec<&Todo> = d.todos.iter().filter(|t| !t.done && t.due.is_some_and(|due| due <= planned_end)).collect();
@@ -1260,7 +1281,7 @@ mod tests {
         add("다음 달 행사", due(12, 15));
         add("마감 없는 일", None);
         let (done, planned) = s.report_items(due(11, 9).unwrap(), due(11, 13).unwrap(), due(11, 20).unwrap());
-        assert_eq!(done, vec![ReportItem { title: "예산 보고".into(), note: Some("결재 완료".into()), due: due(11, 10) }]);
+        assert_eq!(done, vec![ReportItem { id: finished.id.clone(), title: "예산 보고".into(), note: Some("결재 완료".into()), due: due(11, 10) }]);
         assert_eq!(planned.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["지난 서류", "교육 이수"], "overdue and up to the planned end; not next month, not undated");
         let (done, _) = s.report_items(due(11, 16).unwrap(), due(11, 20).unwrap(), due(11, 27).unwrap());
         assert!(done.is_empty(), "finished outside the span");
@@ -1270,7 +1291,7 @@ mod tests {
     fn saving_a_report_replaces_the_same_period() {
         let dir = tmp();
         let s = Store::open(&dir).unwrap();
-        let r = |line: &str| Report { start: due(11, 9).unwrap(), end: due(11, 13).unwrap(), planned_start: due(11, 16).unwrap(), planned_end: due(11, 20).unwrap(), done: vec![line.into()], planned: vec![] };
+        let r = |line: &str| Report { start: due(11, 9).unwrap(), end: due(11, 13).unwrap(), planned_start: due(11, 16).unwrap(), planned_end: due(11, 20).unwrap(), done: vec![line.into()], planned: vec![], done_ids: None };
         s.save_report(r("초안")).unwrap();
         s.save_report(r("고친 문장")).unwrap();
         s.save_report(Report { start: due(11, 16).unwrap(), end: due(11, 20).unwrap(), ..r("다음 주") }).unwrap();

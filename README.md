@@ -1,4 +1,6 @@
-# Aphendo
+# Mozzi
+
+예전 이름은 Aphendo 입니다.
 
 단체메일 공문이나 화면 일부를 캡처하면 원격 MCP 서버(`extract_todos`)가 할일을 뽑아 달력의 마감일 칸에 올려 줍니다. 처음 화면은 월간이고 위쪽에서 주간(월~금 5열)으로 바꿉니다. 왼쪽에는 작은 달력, 오늘 할 일, 기한 초과가 있고, 아래 버튼으로 마감 없음·전체 할 일·완료·통화 메모 목록을 엽니다.
 
@@ -6,7 +8,7 @@
 
 ## Windows 설치
 
-1. [최신 릴리즈](https://github.com/team-poem/aphendo/releases/latest)에서 `Aphendo_<버전>_x64-setup.exe` 를 받아 실행합니다. 예전 이름인 CaptureTodo 가 깔려 있으면 먼저 제거합니다. 데이터는 그대로 남습니다. 서명하지 않은 설치 파일이라 SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누릅니다. WebView2 가 없으면 설치 중에 내려받습니다.
+1. [최신 릴리즈](https://github.com/team-poem/aphendo/releases/latest)에서 `Mozzi_<버전>_x64-setup.exe` 를 받아 실행합니다. Aphendo 가 깔려 있으면 설치 중에 자동으로 지우고 Mozzi 로 바꿉니다. 앱 업데이트로 받아도 같습니다. 데이터는 그대로 남습니다. 예전 이름인 CaptureTodo 가 깔려 있으면 먼저 직접 제거합니다. 서명하지 않은 설치 파일이라 SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누릅니다. WebView2 가 없으면 설치 중에 내려받습니다.
 2. 처음 실행하면 **설정** 창이 뜹니다. 나중에는 제목 줄의 ⚙ 로 엽니다.
 3. 받은 접속 토큰을 붙여 넣고 **연결 확인**을 누릅니다. "연결됨"이 보이면 **저장**합니다. "401"이면 토큰이 틀린 것이고, "서버에 연결할 수 없습니다"면 네트워크 문제입니다.
 4. **Alt+Shift+S** 로 화면 일부를 캡처하면 할일이 달력에 올라옵니다.
@@ -53,7 +55,7 @@ http://127.0.0.1:47321 을 열고 이미지를 붙여 넣습니다. 웹 모드�
 
 앱·설치 파일·브라우저 아이콘과 할 일 완료 마크는 `ui/src/brand-geometry.ts`의 같은 벡터 모양을 사용합니다. 모양이나 브랜드 색상을 바꾼 뒤 `pnpm icons`를 실행하면 투명 SVG와 데스크톱용 PNG/ICO/ICNS가 함께 갱신됩니다. Node.js 22.18 이상이 필요합니다.
 
-설정의 **아펜도 라이트 / 아펜도 다크**는 보라색과 세이지 라임의 채도를 낮춘 테마입니다. 테마 팔레트와 완료 마크 색상은 `ui/src/theme.ts`에서 관리하며 기존 사용자 지정 색상은 유지합니다.
+설정의 **Mozzi 라이트 / Mozzi 다크**는 보라색과 세이지 라임의 채도를 낮춘 테마입니다. 테마 팔레트와 완료 마크 색상은 `ui/src/theme.ts`에서 관리하며 기존 사용자 지정 색상은 유지합니다.
 
 ## Windows 개발·빌드
 
@@ -77,7 +79,7 @@ cargo install --locked cargo-xwin
 brew install nsis llvm
 PATH="/opt/homebrew/opt/llvm/bin:$PATH" \
 pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
-# → target/x86_64-pc-windows-msvc/release/bundle/nsis/Aphendo_<버전>_x64-setup.exe
+# → target/x86_64-pc-windows-msvc/release/bundle/nsis/Mozzi_<버전>_x64-setup.exe
 ```
 
 ### 릴리즈와 자동 업데이트

@@ -4,8 +4,8 @@ export type Preset = "black" | "white" | "bw" | "pastel" | "recommended";
 export type ThemeChoice = { preset: Preset; custom: Partial<Colors> };
 
 export const PRESETS: Record<Preset, { label: string; colors: Colors }> = {
-  black: { label: "아펜도 다크", colors: { side: "#191621", body: "#211e2a", card: "#2b2736", popup: "#302b3d", text: "#efedf5", accent: "#8064b0" } },
-  white: { label: "아펜도 라이트", colors: { side: "#eae6f0", body: "#f6f4f8", card: "#ffffff", popup: "#ffffff", text: "#302a3d", accent: "#7956a3" } },
+  black: { label: "Mozzi 다크", colors: { side: "#191621", body: "#211e2a", card: "#2b2736", popup: "#302b3d", text: "#efedf5", accent: "#8064b0" } },
+  white: { label: "Mozzi 라이트", colors: { side: "#eae6f0", body: "#f6f4f8", card: "#ffffff", popup: "#ffffff", text: "#302a3d", accent: "#7956a3" } },
   bw: { label: "블랙 & 화이트", colors: { side: "#18181b", body: "#ffffff", card: "#f6f6f7", popup: "#ffffff", text: "#18181b", accent: "#ea580c" } },
   pastel: { label: "파스텔", colors: { side: "#eceef8", body: "#fbf9f5", card: "#ffffff", popup: "#ffffff", text: "#2a2c40", accent: "#5f68c6" } },
   recommended: { label: "추천", colors: { side: "#e6eaf0", body: "#f3f5f8", card: "#ffffff", popup: "#ffffff", text: "#1b2a4a", accent: "#0b7f74" } },

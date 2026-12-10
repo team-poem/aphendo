@@ -37,14 +37,14 @@ const verifyWith = (content, sig, pub = publicA, ver = version) => verifySignatu
 function temporaryInstaller(t, content = data, sig = validSignature) {
   const dir = mkdtempSync(join(tmpdir(), 'aphendo-signing-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const installer = join(dir, `Aphendo_${version}_x64-setup.exe`);
+  const installer = join(dir, `Mozzi_${version}_x64-setup.exe`);
   writeFileSync(installer, content);
   writeFileSync(`${installer}.sig`, sig);
   return installer;
 }
 
 function config(pub = publicA, ver = version) {
-  return { version: ver, plugins: { updater: { pubkey: pub } } };
+  return { productName: "Mozzi", version: ver, plugins: { updater: { pubkey: pub } } };
 }
 
 test('accepts a correctly signed installer and matching pinned key', () => {
@@ -75,7 +75,7 @@ test('manifest contains correct installer name, URL, and verified signature', (t
   assert.ok(!Number.isNaN(Date.parse(manifest.pub_date)));
   assert.deepEqual(manifest.platforms['windows-x86_64'], {
     signature: validSignature,
-    url: `https://github.com/team-poem/aphendo/releases/download/v${version}/Aphendo_${version}_x64-setup.exe`,
+    url: `https://github.com/team-poem/aphendo/releases/download/v${version}/Mozzi_${version}_x64-setup.exe`,
   });
 });
 

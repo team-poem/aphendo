@@ -2,26 +2,28 @@ import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import type { Todo } from "./todo-detail";
-import { actions, dueDate, isOverdue } from "./todo-item";
-import { BrandMark } from "./brand-mark";
+import { actions, dueDate } from "./todo-item";
+import { CompletionMark } from "./brand-mark";
+import { COMPLETION_LABEL, completionStatus } from "./completion-status";
 
 const day = (iso: string) => format(new Date(iso), "M/d (EEE)", { locale: ko });
 
 function Node({ t, kids }: { t: Todo; kids: Map<string, Todo[]> }) {
   const next = kids.get(t.id) ?? [];
+  const status = completionStatus(t);
   return (
     <li className="relative pl-6">
       <span
         aria-hidden
-        className={cn("absolute left-0 top-2 flex size-3 items-center justify-center", !t.done && "rounded-full border-2 bg-popup", !t.done && (isOverdue(t) ? "border-red-500" : "border-orange-500"))}
+        className="absolute left-0 top-2 flex size-3 items-center justify-center"
       >
-        {t.done && <BrandMark size={18} />}
+        <CompletionMark size={18} status={status} decorative />
       </span>
       <button type="button" className="text-left text-[15px] leading-[1.5] text-white/90 hover:underline" onClick={() => actions.open(t.id)}>
         <span className={cn(t.done && "text-white/60 line-through")}>{t.title}</span>
       </button>
       <p className="text-sm text-white/55">
-        {t.done ? `완료 ${t.done_at ? day(t.done_at) : ""}` : isOverdue(t) ? "기한 초과" : "진행 중"}
+        {t.done ? `완료 ${t.done_at ? day(t.done_at) : ""}` : COMPLETION_LABEL[status]}
         {!t.done && t.due && ` · 마감 ${format(dueDate(t.due), "M/d (EEE)", { locale: ko })}`}
         {t.parent_id && ` · ${day(t.created_at)} 추가`}
       </p>

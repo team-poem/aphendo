@@ -72,7 +72,7 @@ export function SplitTodo({ todo, onChanged }: { todo: Todo; onChanged: () => vo
           onClick={ask}
         >
           <Scissors size={12} aria-hidden />
-          {st.s === "loading" ? "노티가 생각하는 중…" : "노티에게 쪼개 달라기"}
+          {st.s === "loading" ? "마찌가 생각하는 중…" : "마찌에게 쪼개 달라기"}
         </button>
         {st.s === "error" && (
           <p role="alert" className="mt-1 break-words text-red-300 light:text-red-700">
@@ -94,7 +94,7 @@ export function SplitTodo({ todo, onChanged }: { todo: Todo; onChanged: () => vo
   const picked = steps.filter((x) => x.on && x.title.trim()).length;
   return (
     <div className="text-xs text-white/50">
-      노티의 제안 · AI가 만든 초안이라 틀릴 수 있어요. 고치거나 빼고 채택하세요.
+      마찌의 제안 · AI가 만든 초안이라 틀릴 수 있어요. 고치거나 빼고 채택하세요.
       <ul className="mt-1 space-y-1.5">
         {steps.map((x, i) => (
           <li key={x.key} style={{ "--i": i } as React.CSSProperties} className="anim-rise flex flex-wrap items-center gap-2">

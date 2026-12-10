@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sophie;
+mod capture_windows;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,7 @@ use tauri_plugin_updater::UpdaterExt;
 struct Snip {
     busy: AtomicBool,
     sophie_was_visible: AtomicBool,
+    image_was_visible: AtomicBool,
     frames: Mutex<HashMap<String, Vec<u8>>>,
 }
 
@@ -72,7 +74,8 @@ async fn open_overlays(app: &AppHandle) -> Result<(), String> {
         .collect();
 
     app.state::<Snip>().sophie_was_visible.store(app.get_webview_window("sophie").is_some_and(|w| w.is_visible().unwrap_or(false)), Ordering::SeqCst);
-    for label in ["main", "pet", "sophie"] {
+    app.state::<Snip>().image_was_visible.store(app.get_webview_window("capture-image").is_some_and(|w| w.is_visible().unwrap_or(false)), Ordering::SeqCst);
+    for label in ["main", "pet", "sophie", "capture-image"] {
         if let Some(w) = app.get_webview_window(label) {
             w.hide().map_err(err)?;
         }
@@ -173,6 +176,9 @@ fn finish_snip(app: AppHandle, snip: State<Snip>) {
     if snip.sophie_was_visible.swap(false, Ordering::SeqCst) {
         if let Some(window) = app.get_webview_window("sophie") { let _ = window.show(); }
     }
+    if snip.image_was_visible.swap(false, Ordering::SeqCst) {
+        if let Some(window) = app.get_webview_window("capture-image") { let _ = window.show(); }
+    }
     let _ = show_main(app);
     snip.busy.store(false, Ordering::SeqCst);
 }
@@ -199,9 +205,17 @@ fn open_pet_todos(
 }
 
 #[tauri::command]
+fn open_weekly(app: AppHandle) -> Result<(), String> {
+    show_main(app.clone())?;
+    app.emit_to("main", "open-page", "weekly").map_err(err)
+}
+
+#[tauri::command]
 fn take_pet_todos(pending: State<PendingPetTodos>) -> Result<Option<Vec<String>>, String> {
     Ok(pending.todo_ids.lock().map_err(err)?.take())
 }
+
+const AUTOSTART_ARG: &str = "--autostart";
 
 const PET_SIZE: (f64, f64) = (240.0, 200.0);
 
@@ -229,7 +243,7 @@ async fn set_pet(app: AppHandle, visible: bool) -> Result<(), String> {
     let k = monitor.scale_factor();
     let (x, y) = ((area.position.x as f64 + area.size.width as f64) / k - PET_SIZE.0, (area.position.y as f64 + area.size.height as f64) / k - PET_SIZE.1);
     let pet = WebviewWindowBuilder::new(&app, "pet", WebviewUrl::App("pet.html".into()))
-        .title("Aphendo Pet")
+        .title("Mozzi Pet")
         .inner_size(PET_SIZE.0, PET_SIZE.1)
         .transparent(true)
         .decorations(false)
@@ -294,6 +308,7 @@ fn main() {
         .manage(Snip::default())
         .manage(PendingPetTodos::default())
         .manage(sophie::PendingSuggestion::default())
+        .manage(capture_windows::CaptureWindows::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts(["alt+shift+s"])
@@ -311,8 +326,10 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().arg(AUTOSTART_ARG).build())
         .invoke_handler(tauri::generate_handler![
             start_snip,
+            open_weekly,
             frozen_image,
             finish_snip,
             check_update,
@@ -323,7 +340,11 @@ fn main() {
             take_pet_todos,
             sophie::open_sophie,
             sophie::review_sophie_suggestion,
-            sophie::take_sophie_suggestion
+            sophie::take_sophie_suggestion,
+            capture_windows::open_capture_review,
+            capture_windows::take_capture_review,
+            capture_windows::open_capture_image,
+            capture_windows::current_capture_image
         ])
         // Closing the main window quits the app, pet included; there is no tray to bring a hidden window back.
         .on_window_event(|window, event| {
@@ -337,11 +358,17 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .setup(|_app| {
+        .setup(|app| {
             #[cfg(windows)]
-            if let Some(window) = _app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window("main") {
                 if let Err(e) = set_taskbar_icon(&window) {
                     eprintln!("taskbar icon failed: {e}");
+                }
+            }
+            // Started at login: wait in the taskbar instead of opening over whatever the user does first.
+            if std::env::args().any(|a| a == AUTOSTART_ARG) {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.minimize();
                 }
             }
             // Only the first instance reaches setup; reopening the app restores its main window.

@@ -59,7 +59,7 @@ pub async fn open_sophie(app: AppHandle) -> Result<(), String> {
             let width = 460.0_f64.min(available_w);
             let height = 650.0_f64.min(available_h);
             WebviewWindowBuilder::new(&app, "sophie", WebviewUrl::App("sophie.html".into()))
-                .title("쏘피 · Aphendo")
+                .title("모찌 · Mozzi")
                 .inner_size(width, height)
                 .min_inner_size(360.0_f64.min(width), 420.0_f64.min(height))
                 .position(

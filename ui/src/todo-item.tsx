@@ -2,14 +2,15 @@ import { differenceInCalendarDays, format, parse, startOfToday } from "date-fns"
 import { ko } from "date-fns/locale";
 import { AlertTriangle, Paperclip, Repeat as RepeatIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BrandMark, CompletionCheckbox } from "./brand-mark";
+import { CompletionMark, CompletionCheckbox } from "./brand-mark";
+import { completionStatus } from "./completion-status";
 import { MiniGlyphs } from "./mini-glyph";
 import { REPEAT_LABEL, type Todo } from "./todo-detail";
 
 export const dueDate = (due: string) => parse(due, "yyyy-MM-dd", new Date());
 export const evidenceOf = (t: Todo) => [t.capture_id, ...(t.extra_captures ?? [])].filter(Boolean);
 const daysLeft = (due: string) => differenceInCalendarDays(dueDate(due), startOfToday());
-export const isOverdue = (t: Todo) => !t.done && !!t.due && daysLeft(t.due) < 0;
+export const isOverdue = (t: Todo) => completionStatus(t) === "overdue";
 
 /** Open before done, then soonest due (no due last), then more stars, then oldest. Todos carry a due date
  *  but no time, so there is no time to order by within a day. */
@@ -58,6 +59,7 @@ export function TodoRow({ t, variant }: { t: Todo; variant?: "dense" | "agenda" 
     <li data-todo-id={t.id} className={cn("relative flex items-start rounded-md hover:bg-white/[0.05]", dense ? "gap-1.5 px-1 py-0.5" : "gap-2.5 px-2 py-2", agenda && "agenda-task-row")}>
       <CompletionCheckbox
         size={dense ? 16 : 20}
+        status={completionStatus(t)}
         className="mt-0.5 shrink-0"
         aria-label={`${t.title} ${t.done ? "완료 해제" : "완료"}`}
         checked={t.done}
@@ -92,7 +94,7 @@ export function TodoRow({ t, variant }: { t: Todo; variant?: "dense" | "agenda" 
           <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-white/50", dense ? "mt-0.5" : "mt-1", agenda && "agenda-task-meta")}>
             {t.done && (
               <span className="inline-flex items-center gap-0.5 text-xs">
-                <BrandMark size={14} />
+                <CompletionMark size={14} decorative />
                 완료
               </span>
             )}

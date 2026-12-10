@@ -66,6 +66,26 @@ function Update() {
   );
 }
 
+/** Desktop only. Applies at once through the OS login entry, so there is nothing to 저장. */
+function AutoStart() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    tauri?.core.invoke<boolean>("plugin:autostart|is_enabled").then(setOn, () => {});
+  }, []);
+  if (on === null) return null;
+
+  const toggle = async (next: boolean) => {
+    setOn(next);
+    await tauri!.core.invoke(next ? "plugin:autostart|enable" : "plugin:autostart|disable").catch(() => setOn(!next));
+  };
+  return (
+    <label className="mb-3 flex items-center gap-2 border-b border-white/[0.06] pb-3 text-sm">
+      <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
+      Windows 시작 시 자동 실행
+    </label>
+  );
+}
+
 export async function fetchConfig(): Promise<ConfigView | null> {
   const r = await fetch(`${API}/api/config`).catch(() => null);
   return r?.ok ? r.json() : null;
@@ -112,7 +132,7 @@ function ThemePicker({ value, onChange }: { value: ThemeChoice; onChange: (t: Th
   return (
     <fieldset className="mb-4 border-b border-white/[0.08] pb-4">
       <legend className="mb-1 text-sm font-semibold">화면 테마</legend>
-      <p className="mb-3 text-xs text-white/60">아펜도 테마는 차분한 보라색과 세이지 라임을 사용합니다.</p>
+      <p className="mb-3 text-xs text-white/60">Mozzi 테마는 차분한 보라색과 세이지 라임을 사용합니다.</p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {(Object.keys(PRESETS) as Preset[]).map((p) => (
           <button
@@ -160,9 +180,9 @@ function ThemePicker({ value, onChange }: { value: ThemeChoice; onChange: (t: Th
 }
 
 const EXTRAS: [keyof Extras, string][] = [
-  ["miniGlyphs", "할일 옆에 작은 캐릭터 (기한 초과는 노티, 진행 중은 이티)"],
+  ["miniGlyphs", "할일 옆에 작은 표시 (기한 초과는 마찌, 진행 중은 해찌)"],
   ["chat", "캐릭터와 대화 패널 (고른 할일의 내용이 AI 서버로 전송됩니다)"],
-  ["split", "노티에게 할일 쪼개기 (할일 내용이 AI 서버로 전송됩니다)"],
+  ["split", "마찌에게 할일 쪼개기 (할일 내용이 AI 서버로 전송됩니다)"],
 ];
 
 /** Applies at once: the pet window listens for the storage change, so there is nothing to 저장. */
@@ -378,6 +398,7 @@ export function Settings({
         <ThemePicker value={draft} onChange={setDraft} />
         <PetCharacters />
         <PetLooks />
+        <AutoStart />
         <Update />
         <label className="mb-3 block text-xs text-white/50">
           토큰

@@ -56,7 +56,7 @@ export function verifySignature(data, encodedSignature, encodedPublicKey, versio
 }
 
 export function createManifest(config, artifact, notes = '') {
-  const name = `Aphendo_${config.version}_x64-setup.exe`;
+  const name = `${config.productName}_${config.version}_x64-setup.exe`;
   requireValid(basename(artifact) === name, '설치 파일 이름과 앱 버전이 다릅니다.');
   const signature = readFileSync(`${artifact}.sig`, 'utf8').trim();
   verifySignature(readFileSync(artifact), signature, config.plugins.updater.pubkey, config.version);
