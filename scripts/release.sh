@@ -23,14 +23,17 @@ node -e '
 
 dir=target/x86_64-pc-windows-msvc/release/bundle/nsis
 exe="$(node -p "require('./src-tauri/tauri.conf.json').productName")_${v}_x64-setup.exe"
-rm -f "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json"
+portable="${exe%-setup.exe}-portable.exe"
+rm -f "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json" "$dir/$portable"
 
 TAURI_SIGNING_PRIVATE_KEY="$key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
   pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis -- --locked
 
 node scripts/release-signing.mjs prepare "$dir/$exe" "$notes"
+# The bare app binary runs without installing; offered beside the installer for trying the app on the spot.
+cp target/x86_64-pc-windows-msvc/release/capture-todo.exe "$dir/$portable"
 
 git diff --quiet || git commit -qam "release: v$v"
 git tag "v$v"
 git push -q origin HEAD "v$v"
-gh release create "v$v" "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json" --repo "$repo" --title "v$v" --notes "${notes:-v$v}" --verify-tag
+gh release create "v$v" "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json" "$dir/$portable" --repo "$repo" --title "v$v" --notes "${notes:-v$v}" --verify-tag
