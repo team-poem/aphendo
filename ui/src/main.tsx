@@ -1475,8 +1475,8 @@ function App() {
         </button>
         <h1 className="mr-1 flex max-w-full flex-wrap items-center gap-1.5 text-sm font-semibold">
           <BrandMark size={24} />
-          Mozzi
-          <AppVersion />
+          <span className="sr-only sm:not-sr-only">Mozzi</span>
+          <span className="hidden sm:inline"><AppVersion /></span>
           {open.length > 0 && <span className="ml-1.5 rounded-full bg-orange-500 px-1.5 text-xs text-[#fff]">{open.length}</span>}
         </h1>
         {page === "home" ? (
