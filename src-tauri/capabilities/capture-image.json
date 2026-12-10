@@ -1,0 +1,5 @@
+{
+  "identifier": "capture-image",
+  "windows": ["capture-image"],
+  "permissions": ["core:default", "core:window:allow-close"]
+}

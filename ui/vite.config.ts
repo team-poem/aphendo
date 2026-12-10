@@ -12,6 +12,6 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
-    rollupOptions: { input: { main: page("index.html"), overlay: page("overlay.html"), pet: page("pet.html"), sophie: page("sophie.html") } },
+    rollupOptions: { input: { main: page("index.html"), overlay: page("overlay.html"), pet: page("pet.html"), sophie: page("sophie.html"), captureImage: page("capture-image.html") } },
   },
 });

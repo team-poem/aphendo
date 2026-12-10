@@ -122,16 +122,16 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
   }
 
   const byId = new Map(todos.map((todo) => [todo.id, todo]));
-  return <section className="sophie-assistant" aria-label="쏘피 대화형 비서" hidden={!open}>
+  return <section className="sophie-assistant" aria-label="모찌 대화형 비서" hidden={!open}>
     {open && <ActiveLayer onClose={onClose}>
       <header className="sophie-header">
         <div className="sophie-heading" onPointerDown={(event) => { if (event.button === 0 && onDrag) { event.preventDefault(); onDrag(); } }}>
           <span className="sophie-avatar" aria-hidden dangerouslySetInnerHTML={{ __html: blob("sophie", looks.sophie) }} />
-          <div><h1>쏘피</h1><p>내 업무를 함께 챙기는 비서</p></div>
+          <div><h1>모찌</h1><p>내 업무를 함께 챙기는 비서</p></div>
         </div>
         <button type="button" className="sophie-icon" title="대화 지우고 새로 시작" aria-label="대화 지우고 새로 시작" onClick={clear}><RotateCcw size={16} /></button>
         {onExpand && <button type="button" className="sophie-icon" aria-label="대화창 크기 전환" onClick={onExpand}><Maximize2 size={16} /></button>}
-        <button type="button" className="sophie-icon" title="닫기 (Esc)" aria-label="쏘피 닫기" onClick={onClose}><X size={19} /></button>
+        <button type="button" className="sophie-icon" title="닫기 (Esc)" aria-label="모찌 닫기" onClick={onClose}><X size={19} /></button>
       </header>
 
       <div className="sophie-scope">
@@ -149,7 +149,7 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
           {turn.status === "pending" && <p className="sophie-thinking"><LoaderCircle size={15} className="sophie-spinner" aria-hidden />관련 업무를 살펴보고 있어요.</p>}
           {turn.status === "error" && <div className="sophie-error" role="alert"><p>{turn.error}</p><button type="button" onClick={() => { setDraft(turn.message); composer.current?.focus(); }}>질문 다시 입력</button></div>}
           {turn.status === "ok" && turn.response && <div className="sophie-answer">
-            <div className="sophie-answer-label">쏘피 <span>{turn.response.mode === "ai" ? "AI 답변" : "업무 조회"}</span><button type="button" className="sophie-icon" title="답변 복사" aria-label="답변 복사" onClick={() => void copy(turn)}>{copied === turn.id ? <Check size={14} /> : <Copy size={14} />}</button></div>
+            <div className="sophie-answer-label">모찌 <span>{turn.response.mode === "ai" ? "AI 답변" : "업무 조회"}</span><button type="button" className="sophie-icon" title="답변 복사" aria-label="답변 복사" onClick={() => void copy(turn)}>{copied === turn.id ? <Check size={14} /> : <Copy size={14} />}</button></div>
             <p className="sophie-reply">{turn.response.reply}</p>
             {turn.response.notice && <p className="sophie-notice">{turn.response.notice}</p>}
             {turn.response.todo_ids.length > 0 && <div className="sophie-sources"><h3>참고한 업무 · 현재 상태</h3>
@@ -167,7 +167,7 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
 
       {(sourceError || actionError) && <div className="sophie-footer-error" role="alert">{actionError || sourceError}{sourceError && !actionError && <button type="button" onClick={() => void refreshSources()}>업무 다시 확인</button>}</div>}
       <form className="sophie-compose" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        <div className="sophie-compose-field"><textarea ref={composer} data-autofocus rows={2} maxLength={4000} aria-label="쏘피에게 질문" placeholder="업무를 물어보거나, 이어서 질문하세요" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} /><button type="submit" aria-label="질문 보내기" disabled={sending || !draft.trim()}><ArrowUp size={19} /></button></div>
+        <div className="sophie-compose-field"><textarea ref={composer} data-autofocus rows={2} maxLength={4000} aria-label="모찌에게 질문" placeholder="업무를 물어보거나, 이어서 질문하세요" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} /><button type="submit" aria-label="질문 보내기" disabled={sending || !draft.trim()}><ArrowUp size={19} /></button></div>
         <p>Ctrl+Enter로 보내기 · 업무는 등록안에서 저장해야 반영됩니다.</p>
       </form>
     </ActiveLayer>}

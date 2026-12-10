@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, FileText, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API } from "./api";
+import { CompletionCheckbox } from "./brand-mark";
+import { completionStatus } from "./completion-status";
 import { dateProblem, edit, fromWire, hasDone, problem, taskCount, toWire, type Draft, type DraftSource } from "./draft";
 import { useLayer } from "./layer";
 import { send } from "./project-api";
@@ -149,7 +151,7 @@ export function ProjectDraftDialog({ file, onClose, onCreated }: { file: File; o
                       const bad = dateProblem(draft, t);
                       return (
                         <li key={t.key} data-draft-task data-done={t.done || undefined} data-date-problem={bad ?? undefined} className={cn("flex flex-wrap items-center gap-1 rounded-sm sm:flex-nowrap", t.done && "opacity-60", bad && "bg-red-500/[0.08] ring-1 ring-red-400/50")}>
-                          <input type="checkbox" aria-label={`${t.title.trim() || "업무"} 완료`} className="size-4 shrink-0 accent-orange-500" checked={t.done} onChange={(e) => update((d) => edit.task(d, si, ti, { done: e.target.checked }))} />
+                          <CompletionCheckbox size={16} status={completionStatus(t)} aria-label={`${t.title.trim() || "업무"} ${t.done ? "완료 해제" : "완료"}`} checked={t.done} onChange={(e) => update((d) => edit.task(d, si, ti, { done: e.target.checked }))} />
                           <input aria-label="업무 내용" className={cn(field, "min-w-0 flex-1 basis-48", t.done && "line-through")} value={t.title} placeholder="업무 내용" title={t.detail ?? undefined} onChange={(e) => update((d) => edit.task(d, si, ti, { title: e.target.value }))} />
                           <input aria-label="마감일" type="date" required min={draft.start ?? undefined} max={draft.end ?? undefined} aria-invalid={!!bad} title={bad === "missing" ? "날짜를 정하세요" : bad === "outside" ? "프로젝트 기간 밖입니다" : undefined} className={cn(field, "w-36 shrink-0", bad && "border-red-400/70")} value={t.due ?? ""} onChange={(e) => update((d) => edit.task(d, si, ti, { due: e.target.value || null }))} />
                           {draft.stages.length > 1 && (

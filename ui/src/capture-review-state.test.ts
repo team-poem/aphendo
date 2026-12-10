@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { registrationItems, registrationProblem, reviewForm, sameReviewItems } from "./capture-review-state.ts";
+
+const original = [
+  { id: "first", selected: true, title: "  계획서 제출  ", due: null, sender: null, contact: null, method: null, detail: null, priority: 0, repeat: null },
+  { id: "second", selected: false, title: "", due: "2026-12-31", detail: null, priority: 2, repeat: "monthly" as const },
+];
+const form = reviewForm(original);
+assert.equal(form[0].due, null, "a missing deadline is kept empty, never replaced with today");
+assert.equal(form[0].sender, "", "missing text is editable as an empty field");
+assert.equal(registrationProblem(form), null, "missing optional fields and unchecked empty titles do not block registration");
+assert.deepEqual(registrationItems(form).map((item) => item.id), ["first"], "only selected tasks are submitted");
+assert.equal(registrationItems(form)[0].title, "계획서 제출");
+assert.equal(registrationItems(form)[0].due, null, "registration keeps missing dates null");
+form[0].title = "담당자 확인 후 제출";
+form[0].due = "2027-01-08";
+form[0].contact = "운영팀";
+assert.equal(registrationItems(form)[0].contact, "운영팀", "edited values are used in the registration payload");
+assert.equal(original[0].title, "  계획서 제출  ", "editing the form does not mutate the extracted source");
+assert.equal(original[0].due, null);
+assert.equal(registrationItems(form)[0].due, "2027-01-08");
+form[1].selected = true;
+assert.match(registrationProblem(form) ?? "", /업무내용/, "every selected task must have a title");
+assert.match(registrationProblem(form.map((item) => ({ ...item, selected: false }))) ?? "", /하나 이상/, "an accidental empty submission cannot finalize the review");
+assert.equal(reviewForm(form)[0].title, "담당자 확인 후 제출", "retry normalization retains the user's edits");
+assert.ok(sameReviewItems(original, reviewForm(original)), "polling can recognize a saved attempt despite null/empty form normalization");
+assert.ok(!sameReviewItems(original, form), "different user edits must not be mistaken for a confirmed prior save");
+const pendingApproval = registrationItems(form.filter((item) => item.id === "first"));
+const submittedTitle = pendingApproval[0].title;
+form[0].title = "응답을 기다리는 동안 바뀐 제목";
+assert.equal(pendingApproval[0].title, submittedTitle, "an ambiguous approval retries the immutable submitted values");
