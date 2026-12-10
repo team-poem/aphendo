@@ -60,7 +60,7 @@ export function parsePet(raw: string | null): PetSettings {
   const extras = obj(o.extras);
   const looks = obj(o.looks);
   return {
-    visible: o.visible === true,
+    visible: o.visible !== false,
     characters: Object.fromEntries(CHARACTERS.map((c) => [c, chars[c] !== false])) as Record<Character, boolean>,
     extras: { miniGlyphs: extras.miniGlyphs === true, chat: extras.chat === true, split: extras.split === true },
     looks: Object.fromEntries(CHARACTERS.map((c) => [c, parseLook(looks[c], DEFAULT_LOOKS[c])])) as Record<Character, Look>,

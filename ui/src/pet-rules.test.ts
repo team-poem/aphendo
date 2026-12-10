@@ -53,8 +53,9 @@ const everyone = reactions([todo("a")], [todo("a", { done: true })], TODAY, none
 assert.deepEqual(forEnabled(everyone, { eaty: true, norty: true, weaty: false, sophie: true }).map((r) => r.character), ["sophie"], "a disabled character says nothing");
 assert.deepEqual(forEnabled(everyone, { eaty: false, norty: false, weaty: false, sophie: false }), []);
 
-const dflt = { visible: false, characters: { eaty: true, norty: true, weaty: true, sophie: true }, extras: { miniGlyphs: false, chat: false, split: false }, looks: DEFAULT_LOOKS };
-assert.deepEqual(parsePet(null), dflt);
+const dflt = { visible: true, characters: { eaty: true, norty: true, weaty: true, sophie: true }, extras: { miniGlyphs: false, chat: false, split: false }, looks: DEFAULT_LOOKS };
+assert.deepEqual(parsePet(null), dflt, "a fresh install shows the pets");
+assert.equal(parsePet('{"visible":false}').visible, false, "a user who hid the pets keeps them hidden");
 assert.deepEqual(parsePet("{not json"), dflt, "corrupt storage falls back to the default");
 assert.deepEqual(parsePet('{"visible":true,"characters":{"norty":false,"eaty":"x"}}'), { ...dflt, visible: true, characters: { eaty: true, norty: false, weaty: true, sophie: true } });
 assert.equal(parsePet('{"visible":true,"characters":{"eaty":true,"norty":true,"sophie":false}}').characters.weaty, true, "settings saved before weaty existed turn her on");
