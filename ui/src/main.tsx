@@ -17,7 +17,7 @@ import { usePet } from "./use-pet";
 import { resolvePetTodos } from "./pet-navigation";
 import { configured, fetchConfig, Settings, type ConfigView } from "./settings";
 import { DayBoard, MiniCalendar, MonthGrid, WeekBoard, workWeek } from "./calendar";
-import { calendarFocus, stepCalendar, type CalendarView } from "./calendar-view";
+import { calendarFocus, calendarMonth, shiftMonth, stepCalendar, type CalendarView } from "./calendar-view";
 import { DuplicateReview, type Pending } from "./duplicates";
 import { EvidenceCard } from "./evidence";
 import { useLayer } from "./layer";
@@ -1256,6 +1256,11 @@ function App() {
     setCursor(next.cursor);
     setSelected(next.selected);
   };
+  const stepMonth = (n: number) => {
+    const next = shiftMonth(view, cursor, selected, n);
+    setCursor(next.cursor);
+    setSelected(next.selected);
+  };
   const changeView = (next: CalendarView) => {
     if (next === view) return;
     const focus = calendarFocus(view, cursor, selected);
@@ -1421,7 +1426,7 @@ function App() {
   const side = (
     <>
       <div className="shrink-0 pb-3">
-        <MiniCalendar anchor={view === "week" ? cursor : selected} byDay={byDay} onPick={pickDay} />
+        <MiniCalendar month={calendarMonth(view, cursor, selected)} selected={view === "week" ? cursor : selected} byDay={byDay} onPick={pickDay} onMonth={stepMonth} />
       </div>
       {/* Only the lists scroll; the calendar above and the buttons below stay put. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
