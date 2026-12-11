@@ -12,12 +12,15 @@ import { CompletionMark, CompletionCheckbox } from "./brand-mark";
 import { completionStatus } from "./completion-status";
 import type { Change } from "./history";
 import { locate, periodOf, type CheckItem, type Note, type Project } from "./projects";
+import { dueWithTime, savedDueTime } from "./due-time";
 
 export type Todo = {
   id: string;
   capture_id: string;
   title: string;
   due: string | null;
+  /** "HH:MM" on `due`. Missing from servers before this field. */
+  due_time?: string | null;
   sender: string | null;
   method: string | null;
   contact: string | null;
@@ -52,6 +55,19 @@ const PAIRED_FIELDS: { key: Text; label: string }[] = [
   { key: "method", label: "제출방법 (보고방법)" },
 ];
 const DETAIL_FIELD: { key: Text; label: string } = { key: "detail", label: "비고" };
+
+/** The 시간 포함 checkbox and the time on the due date, under the date input. */
+export function DueTimeRow({ include, time, disabled, inputClass, onChange }: { include: boolean; time: string; disabled?: boolean; inputClass: string; onChange: (include: boolean, time: string) => void }) {
+  return (
+    <div className="mt-1.5 flex items-center gap-2 text-xs text-white/50">
+      <label className="flex shrink-0 items-center gap-1.5">
+        <input type="checkbox" className="h-4 w-4 accent-orange-500 disabled:opacity-50" checked={include} disabled={disabled} onChange={(e) => onChange(e.target.checked, time)} />
+        시간 포함
+      </label>
+      <input type="time" aria-label="마감 시간" className={cn(inputClass, "mt-0 disabled:opacity-50")} disabled={disabled || !include} value={time} onChange={(e) => onChange(include, e.target.value)} />
+    </div>
+  );
+}
 
 /** Asked before a popup with unsaved edits closes. */
 export function DiscardBar({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
@@ -115,7 +131,7 @@ export function TodoDetail({
 }) {
   // A project's task keeps a date inside the project's period, so its date picker is limited to it and cannot be cleared.
   const period = periodOf(locate(projects, todo.id)?.project);
-  const [initial] = useState(() => ({ ...todo, due: todo.due ?? "" }));
+  const [initial] = useState(() => ({ ...todo, due: todo.due ?? "", due_time: todo.due_time ?? "", with_time: true }));
   const [form, setForm] = useState(initial);
   const [zoom, setZoom] = useState(false);
   const [error, setError] = useState("");
@@ -154,6 +170,7 @@ export function TodoDetail({
     const draft: TodoDraft = {
       title: form.title,
       due: form.due || null,
+      due_time: savedDueTime(form.due, form.due_time, form.with_time),
       sender: form.sender ?? "",
       method: form.method ?? "",
       contact: form.contact ?? "",
@@ -245,17 +262,20 @@ export function TodoDetail({
             {textField(TITLE_FIELD)}
             <div className={cn("grid gap-3", !imageUrlOf && "sm:grid-cols-2")}>
               {PAIRED_FIELDS.map(textField)}
-              <label className="block min-w-0 text-xs text-white/50">
-                제출기한 (마감일자)
-                <div className="flex gap-2">
-                  <input type="date" className={input} min={period?.start} max={period?.end} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
-                  {form.due && !period && (
-                    <button type="button" className={cn(btn, "mt-1 shrink-0 border border-white/[0.1] text-xs text-white/60 hover:bg-white/10")} onClick={() => setForm({ ...form, due: "" })}>
-                      마감 없음
-                    </button>
-                  )}
-                </div>
-              </label>
+              <div className="min-w-0">
+                <label className="block text-xs text-white/50">
+                  제출기한 (마감일자)
+                  <div className="flex gap-2">
+                    <input type="date" className={input} min={period?.start} max={period?.end} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
+                    {form.due && !period && (
+                      <button type="button" className={cn(btn, "mt-1 shrink-0 border border-white/[0.1] text-xs text-white/60 hover:bg-white/10")} onClick={() => setForm({ ...form, due: "" })}>
+                        마감 없음
+                      </button>
+                    )}
+                  </div>
+                </label>
+                <DueTimeRow inputClass={input} disabled={!form.due} include={form.with_time} time={form.due_time} onChange={(with_time, due_time) => setForm({ ...form, with_time, due_time })} />
+              </div>
             </div>
             {textField(DETAIL_FIELD)}
 
@@ -356,7 +376,7 @@ export function TodoDetail({
   );
 }
 
-export type TodoDraft = Pick<Todo, "title" | "due" | "priority" | "repeat"> & { sender: string; method: string; contact: string; detail: string };
+export type TodoDraft = Pick<Todo, "title" | "due" | "due_time" | "priority" | "repeat"> & { sender: string; method: string; contact: string; detail: string };
 
 /** Checking a todo off asks when and how it was finished and what it led to. The 추가 할일 drafts are created only on 완료. */
 export function FinishTodo({ todo, captureIds, onClose, onChanged }: { todo: Todo; captureIds: string[]; onClose: () => void; onChanged: () => void }) {
@@ -428,7 +448,7 @@ export function FinishTodo({ todo, captureIds, onClose, onChanged }: { todo: Tod
             {followUps.map((d, i) => (
               <div key={i} className="mt-1 flex items-center gap-2 rounded-sm border border-white/[0.1] bg-white/[0.03] px-2 py-1.5 text-sm text-white">
                 <span className="min-w-0 flex-1 truncate">{d.title}</span>
-                {d.due && <span className="text-xs text-white/50">{d.due}</span>}
+                {d.due && <span className="text-xs text-white/50">{dueWithTime(d.due, d.due_time)}</span>}
                 <button type="button" className="rounded p-0.5 text-white/50 hover:bg-white/10 hover:text-white" title="빼기" onClick={() => setFollowUps(followUps.filter((_, j) => j !== i))}>
                   <X size={14} />
                 </button>
@@ -455,7 +475,7 @@ export function FinishTodo({ todo, captureIds, onClose, onChanged }: { todo: Tod
     </div>
     {drafting && (
       <TodoDetail
-        todo={{ ...todo, id: "", due: doneOn, detail: null, done: false, done_at: null, done_note: null, priority: 0, repeat: null }}
+        todo={{ ...todo, id: "", due: doneOn, due_time: null, detail: null, done: false, done_at: null, done_note: null, priority: 0, repeat: null }}
         captureIds={captureIds}
         onClose={() => setDrafting(false)}
         onChanged={() => {}}

@@ -1,5 +1,5 @@
 use crate::remote::{ExtractedTodo, ReportItem};
-use chrono::{DateTime, Days, Local, Months, NaiveDate, Utc};
+use chrono::{DateTime, Days, Local, Months, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -81,6 +81,9 @@ pub struct Todo {
     pub capture_id: String,
     pub title: String,
     pub due: Option<NaiveDate>,
+    /// Always None while `due` is None.
+    #[serde(default, with = "crate::remote::hhmm")]
+    pub due_time: Option<NaiveTime>,
     #[serde(default)]
     pub sender: Option<String>,
     #[serde(default)]
@@ -155,6 +158,7 @@ impl Todo {
             capture_id: capture_id.into(),
             title,
             due: item.due,
+            due_time: item.due.and(item.due_time),
             sender: clean(item.sender),
             method: clean(item.method),
             contact: clean(item.contact),
@@ -195,6 +199,8 @@ pub struct TodoPatch {
     pub repeat: Option<Option<Repeat>>,
     #[serde(default, deserialize_with = "present")]
     pub due: Option<Option<NaiveDate>>,
+    #[serde(default, deserialize_with = "present_time")]
+    pub due_time: Option<Option<NaiveTime>>,
     #[serde(default, deserialize_with = "present")]
     pub sender: Option<Option<String>>,
     #[serde(default, deserialize_with = "present")]
@@ -240,6 +246,10 @@ fn change<T: PartialEq>(slot: &mut T, new: T, field: &str, show: impl Fn(&T) -> 
 /// Tells a present `null` apart from an absent key.
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
+}
+
+fn present_time<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<NaiveTime>>, D::Error> {
+    crate::remote::hhmm::deserialize(d).map(Some)
 }
 
 fn clean(s: Option<String>) -> Option<String> {
@@ -860,6 +870,8 @@ impl Store {
             if let Some(due) = p.due {
                 change(&mut t.due, due, "due", |d| d.map(|d| d.format("%Y-%m-%d").to_string()), &mut edits);
             }
+            let due_time = p.due_time.unwrap_or(t.due_time);
+            change(&mut t.due_time, t.due.and(due_time), "due_time", |t| t.map(|t| t.format("%H:%M").to_string()), &mut edits);
             if let Some(v) = p.sender {
                 change(&mut t.sender, clean(v), "sender", text, &mut edits);
             }

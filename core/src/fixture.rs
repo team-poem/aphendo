@@ -2,9 +2,9 @@
 //! plan document. Used by a test and by `cargo run -p core --example seed_projects` for screenshots.
 use crate::remote::ExtractedTodo;
 use crate::store::{Finish, Project, Store};
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 
-/// (stage, [(title, due, done, checklist)]).
+/// (stage, [(title, due as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM", done, checklist)]).
 type Plan = [(&'static str, &'static [(&'static str, Option<&'static str>, bool, &'static [&'static str])])];
 
 const AX_BRIDGE: &Plan = &[
@@ -20,7 +20,7 @@ const AX_BRIDGE: &Plan = &[
     ("예산 계획서 제출", &[("전공별 교과목 개발 계획 및 예산 신청서 제출", Some("2026-08-31"), true, &[])]),
     ("교과목 개발", &[
         ("C형 학과 융합MD 교육과정 개발안 제출 확인", Some("2026-09-30"), true, &[]),
-        ("교무처 교육과정 개편안 제출 안내", Some("2026-12-04"), false, &[]),
+        ("교무처 교육과정 개편안 제출 안내", Some("2026-12-04 14:00"), false, &[]),
         ("개발 교과목명 AI 명시 여부 확인", Some("2026-12-11"), false, &["A형 1과목", "B형 5과목", "C형 융합MD 포함 과목"]),
         ("확정 예산 용도별 집행 점검", Some("2026-12-18"), false, &[]),
     ]),
@@ -38,8 +38,10 @@ pub fn seed_ax_bridge(store: &Store) -> std::io::Result<Project> {
     let project = store.create_project("2026 AX브릿지 교과목 개발 지원", NaiveDate::from_ymd_opt(2026, 6, 1), NaiveDate::from_ymd_opt(2027, 2, 28), AX_BRIDGE.iter().map(|(s, _)| s.to_string()).collect(), None)?.map_err(refused)?;
     for (stage, (_, tasks)) in project.stages.iter().zip(AX_BRIDGE) {
         for (title, due, done, checklist) in *tasks {
-            let due = due.map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap());
-            let item = ExtractedTodo { title: title.to_string(), due, ..Default::default() };
+            let (day, time) = due.map_or((None, None), |d| d.split_once(' ').map_or((Some(d), None), |(d, t)| (Some(d), Some(t))));
+            let due = day.map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap());
+            let due_time = time.map(|t| NaiveTime::parse_from_str(t, "%H:%M").unwrap());
+            let item = ExtractedTodo { title: title.to_string(), due, due_time, ..Default::default() };
             let (todo, _) = store.add_to_stage(&project.id, &stage.id, None, item, 0)?.map_err(refused)?;
             for text in *checklist {
                 store.add_check(&todo.id, text)?.map_err(refused)?;
@@ -77,6 +79,7 @@ mod tests {
         assert_eq!(d.todos.len(), p.stages.iter().map(|s| s.todo_ids.len()).sum::<usize>(), "every task is a todo in the list, once");
 
         let notice = by_title("교무처 교육과정 개편안 제출 안내");
+        assert_eq!(notice.due_time, NaiveTime::from_hms_opt(14, 0, 0));
         s.update_todo(&notice.id, TodoPatch { due: Some(NaiveDate::from_ymd_opt(2027, 1, 8)), ..Default::default() }).unwrap().unwrap();
         s.place(&p.id, &notice.id, &p.stages[5].id, 0).unwrap().unwrap();
         let moved = s.snapshot().todos.into_iter().find(|t| t.id == notice.id).unwrap();

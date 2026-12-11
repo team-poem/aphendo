@@ -54,7 +54,7 @@ fn saved_edits_and_selection_survive_restart_then_only_approved_items_register()
     let (capture, mut review) = stage(&store, &["AI 제안", "선택하지 않을 업무"]);
     let initial_revision = review.revision.clone();
     review.items[0].todo = ExtractedTodo {
-        title: "  사용자가   고친 업무  ".into(), due: NaiveDate::from_ymd_opt(2027, 1, 20),
+        title: "  사용자가   고친 업무  ".into(), due: NaiveDate::from_ymd_opt(2027, 1, 20), due_time: None,
         sender: Some("  기획처  ".into()), method: Some("전자결재".into()),
         contact: Some("홍 담당자".into()), detail: Some("수정한 내용".into()),
     };

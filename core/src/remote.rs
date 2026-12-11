@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::StreamableHttpClientTransport;
@@ -40,6 +40,9 @@ fn redact_url(url: &str, e: String) -> String {
 pub struct ExtractedTodo {
     pub title: String,
     pub due: Option<NaiveDate>,
+    /// The hour on `due`, when the document names one. Missing from servers older than this field.
+    #[serde(default, with = "hhmm")]
+    pub due_time: Option<NaiveTime>,
     /// 발신자(업무지시자). Missing from servers older than this field.
     #[serde(default)]
     pub sender: Option<String>,
@@ -50,6 +53,25 @@ pub struct ExtractedTodo {
     #[serde(default)]
     pub contact: Option<String>,
     pub detail: Option<String>,
+}
+
+/// A time of day as "HH:MM", the value of an `<input type="time">`. "HH:MM:SS" is read too.
+pub mod hhmm {
+    use chrono::NaiveTime;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(t: &Option<NaiveTime>, s: S) -> Result<S::Ok, S::Error> {
+        match t {
+            Some(t) => s.serialize_str(&t.format("%H:%M").to_string()),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<NaiveTime>, D::Error> {
+        let Some(s) = Option::<String>::deserialize(d)?.filter(|s| !s.trim().is_empty()) else { return Ok(None) };
+        let s = s.trim();
+        NaiveTime::parse_from_str(s, "%H:%M").or_else(|_| NaiveTime::parse_from_str(s, "%H:%M:%S")).map(Some).map_err(serde::de::Error::custom)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

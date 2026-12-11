@@ -29,3 +29,10 @@ const pendingApproval = registrationItems(form.filter((item) => item.id === "fir
 const submittedTitle = pendingApproval[0].title;
 form[0].title = "응답을 기다리는 동안 바뀐 제목";
 assert.equal(pendingApproval[0].title, submittedTitle, "an ambiguous approval retries the immutable submitted values");
+
+const timed = reviewForm([{ id: "timed", selected: true, title: "회의 참석", due: "2026-12-15", due_time: "14:00", detail: null, priority: 0, repeat: null }]);
+assert.equal(timed[0].with_time, true, "시간 포함 starts checked");
+assert.equal(registrationItems(timed)[0].due_time, "14:00", "the extracted time is registered");
+assert.ok(!("with_time" in registrationItems(timed)[0]), "the checkbox itself is not sent");
+assert.equal(registrationItems([{ ...timed[0], with_time: false }])[0].due_time, null, "unchecking registers without a time");
+assert.equal(registrationItems([{ ...timed[0], due: null }])[0].due_time, null, "no date, no time");

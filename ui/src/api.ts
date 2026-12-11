@@ -3,7 +3,7 @@ export const API =
   location.protocol === "tauri:" || location.hostname === "tauri.localhost" ? "http://127.0.0.1:47321" : "";
 
 export type CaptureStatus = { kind: "queued" } | { kind: "running" } | { kind: "awaiting_review" } | { kind: "done"; added: number; held?: number } | { kind: "failed"; error: string };
-export type CaptureReviewItem = { id: string; selected: boolean; title: string; due: string | null; sender?: string | null; contact?: string | null; method?: string | null; detail: string | null; priority: number; repeat: "weekly" | "monthly" | null };
+export type CaptureReviewItem = { id: string; selected: boolean; title: string; due: string | null; due_time?: string | null; /** Form-only 시간 포함 checkbox; never sent. */ with_time?: boolean; sender?: string | null; contact?: string | null; method?: string | null; detail: string | null; priority: number; repeat: "weekly" | "monthly" | null };
 export type CaptureReview = { revision: string; items: CaptureReviewItem[] };
 export type CaptureRegistrationResult = { added: number; held: number; todo_ids: string[]; pending_ids: string[] };
 export type Capture = { id: string; image: string; status: CaptureStatus; created_at: string; review?: CaptureReview | null };

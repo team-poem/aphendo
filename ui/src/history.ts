@@ -27,6 +27,8 @@ function edited(c: Extract<ChangeKind, { kind: "edited" }>) {
   switch (c.field) {
     case "due":
       return `마감 ${c.before ? md(c.before) : "없음"} → ${c.after ? md(c.after) : "없음"}`;
+    case "due_time":
+      return `마감 시간 ${c.before ?? "없음"} → ${c.after ?? "없음"}`;
     case "priority":
       return `중요도 ${val(c.before)} → ${val(c.after)}`;
     case "repeat":
