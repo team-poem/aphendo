@@ -18,15 +18,14 @@ type Tauri = { core: { invoke<T>(cmd: string): Promise<T> }; app: { getVersion()
 const tauri = (window as unknown as { __TAURI__?: Tauri }).__TAURI__;
 
 /** Desktop only: current version, a manual check, and install of a newer release. */
-function Update() {
+function Update({ focus }: { focus: boolean }) {
   const [version, setVersion] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "checking" | "latest" | "installing" } | { kind: "available"; next: string } | { kind: "error"; text: string }>({ kind: "idle" });
   useEffect(() => {
     tauri?.app.getVersion().then(setVersion);
   }, []);
-  if (!tauri) return null;
-
   const check = async () => {
+    if (!tauri) return;
     setState({ kind: "checking" });
     try {
       const next = await tauri.core.invoke<string | null>("check_update");
@@ -35,6 +34,14 @@ function Update() {
       setState({ kind: "error", text: `확인 실패: ${e}` });
     }
   };
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    ref.current?.scrollIntoView({ block: "nearest" });
+    void check();
+  }, [focus]);
+  if (!tauri) return null;
+
   const install = async () => {
     setState({ kind: "installing" });
     try {
@@ -46,7 +53,7 @@ function Update() {
 
   const btn = "rounded-sm px-3 py-1.5 text-sm disabled:opacity-40";
   return (
-    <div className="mb-3 flex items-center gap-2 border-b border-white/[0.06] pb-3 text-xs text-white/50">
+    <div ref={ref} className="mb-3 flex items-center gap-2 border-b border-white/[0.06] pb-3 text-xs text-white/50">
       <span className="flex-1">
         버전 {version && `v${version}`}
         {state.kind === "latest" && <span className="ml-2 text-emerald-300 light:text-emerald-700">최신 버전입니다</span>}
@@ -319,12 +326,14 @@ export function Settings({
   onTheme,
   onClose,
   onSaved,
+  focusUpdate = false,
 }: {
   config: ConfigView | null;
   theme: ThemeChoice;
   onTheme: (t: ThemeChoice) => void;
   onClose: () => void;
   onSaved: (c: ConfigView) => void;
+  focusUpdate?: boolean;
 }) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -399,7 +408,7 @@ export function Settings({
         <PetCharacters />
         <PetLooks />
         <AutoStart />
-        <Update />
+        <Update focus={focusUpdate} />
         <label className="mb-3 block text-xs text-white/50">
           토큰
           <input
