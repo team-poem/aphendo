@@ -321,6 +321,22 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
         "관련",
         "관련된",
         "관련한",
+        "있나",
+        "있니",
+        "있냐",
+        "있나요",
+        "있어요",
+        "없어",
+        "없나",
+        "없니",
+        "없지",
+        "해야돼",
+        "해야되",
+        "해야해",
+        "뭐해야돼",
+        "뭐해야되",
+        "뭐해야해",
+        "마감인",
     ];
     let forms = |token: &str| {
         let mut forms = vec![token.to_string()];
@@ -412,7 +428,10 @@ fn select<'a>(data: &'a Data, request: &SophieRequest, today: NaiveDate) -> Vec<
     ]
     .iter()
     .any(|s| text.replace("다음주", "").contains(s));
+    // With AI on, a dated question hands over the whole period and the model narrows the topic,
+    // so an unlisted wording ("뭐 챙길까") cannot empty the records it answers from.
     let overview = tokens.is_empty()
+        || (request.use_ai && phrase.span.is_some() && best == 0)
         || ((phrase.span.is_some() || overdue)
             && tokens
                 .iter()
@@ -875,6 +894,39 @@ mod tests {
         }
         assert_eq!(ids(&d, &request("이번 주 금요일 마감", &[])), vec!["b", "fri"]);
         assert_eq!(ids(&d, &request("다음주 월요일 보고서", &[])), vec!["mon1"]);
+    }
+
+    #[test]
+    fn question_endings_do_not_hide_the_todos_due_on_the_asked_day() {
+        let mut d = data();
+        d.todos.push(todo("mon1", "보고서 제출", false, Some("2026-12-07")));
+        d.todos.push(todo("mon2", "회의 준비", false, Some("2026-12-07")));
+        for message in [
+            "다음주 월요일에 업무 있나?",
+            "다음주 월요일에 뭐해야돼?",
+            "다음주 월요일에 업무 없어?",
+            "다음주 월요일 마감인 업무 있니?",
+            "다음주 월욜 업무",
+        ] {
+            assert_eq!(ids(&d, &request(message, &[])), vec!["mon1", "mon2"], "{message}");
+        }
+    }
+
+    #[test]
+    fn until_a_day_means_from_today_through_that_day() {
+        let mut d = data();
+        d.todos.push(todo("mon1", "보고서 제출", false, Some("2026-12-07")));
+        assert_eq!(ids(&d, &request("다음주 월요일까지 해야 하는 업무 알려줘", &[])), vec!["c", "b", "mon1"]);
+    }
+
+    #[test]
+    fn ai_sees_every_todo_due_in_the_asked_period_even_when_no_word_matches() {
+        let mut d = data();
+        d.todos.push(todo("mon1", "보고서 제출", false, Some("2026-12-07")));
+        let mut r = request("다음주 월요일에 챙길 거 정리 좀", &[]);
+        assert!(ids(&d, &r).is_empty(), "without AI an unmatched word still narrows to nothing");
+        r.use_ai = true;
+        assert_eq!(ids(&d, &r), vec!["mon1"]);
     }
 
     #[test]

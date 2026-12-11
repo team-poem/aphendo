@@ -81,7 +81,7 @@ fn nearest(today: NaiveDate, month: u32, day: u32) -> Option<NaiveDate> {
 }
 
 fn weekday(s: &str) -> Option<Item> {
-    let (head, abbreviated) = s.strip_suffix("요일").map_or((s, true), |h| (h, false));
+    let (head, abbreviated) = s.strip_suffix("요일").or_else(|| s.strip_suffix("욜")).map_or((s, true), |h| (h, false));
     // A bare "일" is the noun "work" ("이번 주 일 알려줘"), never Sunday.
     let from_monday = WEEKDAYS.iter().position(|w| *w == head && !(abbreviated && head == "일"))?;
     Some(Item::Weekday { from_monday: from_monday as u32, abbreviated })
@@ -164,7 +164,11 @@ pub(crate) fn parse(message: &str, today: NaiveDate) -> DatePhrase {
             (Item::Month(first), _) => Some(Span { first: *first, last: shift_days(first_of_month(*first, 1), -1) }),
             (Item::Weekday { abbreviated: true, .. } | Item::Other, _) => None,
         };
-        if let Some(span) = span {
+        if let Some(mut span) = span {
+            // "월요일까지" asks for everything due from today through that day.
+            if groups[i].0.contains("까지") && span.first > today {
+                span.first = today;
+            }
             consumed.extend(&groups[i].1);
             spans.push(span);
         }
@@ -191,7 +195,7 @@ mod tests {
         let cases: &[(&str, Option<(&str, &str)>)] = &[
             ("오늘 할 일", Some(("2026-12-02", "2026-12-02"))),
             ("내일 할 일", Some(("2026-12-03", "2026-12-03"))),
-            ("내일까지 뭐 있어", Some(("2026-12-03", "2026-12-03"))),
+            ("내일까지 뭐 있어", Some(("2026-12-02", "2026-12-03"))),
             ("모레 업무", Some(("2026-12-04", "2026-12-04"))),
             ("어제 완료한 업무", Some(("2026-12-01", "2026-12-01"))),
             ("이번 주 업무", Some(("2026-11-30", "2026-12-06"))),
@@ -209,7 +213,10 @@ mod tests {
             ("이번 주 금요일 마감", Some(("2026-12-04", "2026-12-04"))),
             ("이번주 일요일", Some(("2026-12-06", "2026-12-06"))),
             ("지난주 금", Some(("2026-11-27", "2026-11-27"))),
-            ("금요일까지", Some(("2026-12-04", "2026-12-04"))),
+            ("금요일까지", Some(("2026-12-02", "2026-12-04"))),
+            ("다음주 월요일까지 해야 하는 업무", Some(("2026-12-02", "2026-12-07"))),
+            ("다음주 월욜 업무", Some(("2026-12-07", "2026-12-07"))),
+            ("금욜", Some(("2026-12-04", "2026-12-04"))),
             ("월요일 회의", Some(("2026-12-07", "2026-12-07"))),
             ("수요일", Some(("2026-12-02", "2026-12-02"))),
             ("12월 7일 업무", Some(("2026-12-07", "2026-12-07"))),
