@@ -5,6 +5,7 @@ import { ko } from "date-fns/locale";
 import { AlertTriangle, Camera, FolderKanban, ChevronLeft, ChevronRight, Copy, Home, Images, List, Maximize2, Menu, MessageCircle, Minus, NotebookPen, PawPrint, Plus, Search, Settings as Gear, Shrink, Square, Trash2, X } from "lucide-react";
 import { API, imageUrl, type CallNote, type Capture, type CaptureRegistrationResult, type RestoreResult, type TrashItem, type TrashHistory } from "./api";
 import { CaptureReview } from "./capture-review";
+import { arrivedReviews } from "./capture-review-state";
 import { CaptureImage } from "./capture-image";
 import { outsideProjectNotice, Trash } from "./trash";
 import { BrandMark } from "./brand-mark";
@@ -704,8 +705,11 @@ function SideOverlay({ onClose, children, wide = false }: { onClose: () => void;
   );
 }
 
+// Placeholder until the first server snapshot arrives; capture arrival detection waits for a real one.
+const NOT_LOADED: State = { captures: [], todos: [] };
+
 function App() {
-  const [state, setState] = useState<State>({ captures: [], todos: [] });
+  const [state, setState] = useState<State>(NOT_LOADED);
   const stateEpoch = useRef(0);
   const [msg, setMsgState] = useState("");
   setMsg = setMsgState;
@@ -1148,13 +1152,16 @@ function App() {
   const captureBlocked = petBlocked || !!petRequest || !!petChoices || !!sophieQueue.length;
   const captureBlockedRef = useRef(captureBlocked);
   captureBlockedRef.current = captureBlocked;
-  const observedReviews = useRef(new Set<string>());
+  const observedReviews = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const waiting = state.captures.filter((capture) => capture.status.kind === "awaiting_review").map((capture) => capture.id);
-    const fresh = waiting.filter((id) => !observedReviews.current.has(id));
-    observedReviews.current = new Set(waiting);
-    if (fresh.length) setCaptureQueue((queue) => [...new Set([...queue, ...fresh])]);
-  }, [state.captures]);
+    if (state === NOT_LOADED) return;
+    const { observed, arrived } = arrivedReviews(observedReviews.current, state.captures);
+    observedReviews.current = observed;
+    const queue = (ids: string[]) => setCaptureQueue((current) => [...new Set([...current, ...ids])]);
+    if (!tauri) return queue(arrived);
+    // Same route as the pet bubble: the window comes forward even when hidden or minimized, and opens the review.
+    for (const id of arrived) void tauri.core.invoke("open_capture_review", { captureId: id }).catch(() => queue([id]));
+  }, [state]);
   useEffect(() => {
     if (!captureQueue.length || captureNavigationError) return;
     if (compact && !(editing || staged || finishing || enlarged || captureReviewId)) {

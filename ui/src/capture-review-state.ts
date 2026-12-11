@@ -1,4 +1,4 @@
-import type { CaptureReviewItem } from "./api";
+import type { Capture, CaptureReviewItem } from "./api";
 import { savedDueTime } from "./due-time.ts";
 
 /** Form values never infer a deadline from the capture date or the current day. */
@@ -38,4 +38,13 @@ export function registrationProblem(items: CaptureReviewItem[]): string | null {
   if (!selected.length) return "등록할 업무를 하나 이상 선택해 주세요.";
   if (selected.some((item) => !item.title)) return "선택한 업무의 제출내용 (업무내용)을 입력해 주세요.";
   return null;
+}
+
+/**
+ * Captures whose review became ready since the previous server snapshot. `observed` is null before the first
+ * snapshot, which only records what already waits: starting the app never opens an old review.
+ */
+export function arrivedReviews(observed: ReadonlySet<string> | null, captures: readonly Capture[]): { observed: Set<string>; arrived: string[] } {
+  const waiting = captures.filter((capture) => capture.status.kind === "awaiting_review").map((capture) => capture.id);
+  return { observed: new Set(waiting), arrived: observed ? waiting.filter((id) => !observed.has(id)) : [] };
 }
