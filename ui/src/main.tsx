@@ -6,6 +6,8 @@ import { AlertTriangle, Camera, FolderKanban, ChevronLeft, ChevronRight, Copy, H
 import { API, imageUrl, type CallNote, type Capture, type CaptureRegistrationResult, type RestoreResult, type TrashItem, type TrashHistory } from "./api";
 import { CaptureReview } from "./capture-review";
 import { arrivedReviews } from "./capture-review-state";
+import { analysing, hideAnalysing, type Analysing } from "./capture-analysing";
+import { DamOverlay } from "./dam-overlay";
 import { CaptureImage } from "./capture-image";
 import { outsideProjectNotice, Trash } from "./trash";
 import { BrandMark } from "./brand-mark";
@@ -1162,6 +1164,22 @@ function App() {
     // Same route as the pet bubble: the window comes forward even when hidden or minimized, and opens the review.
     for (const id of arrived) void tauri.core.invoke("open_capture_review", { captureId: id }).catch(() => queue([id]));
   }, [state]);
+  const analysingRef = useRef<Analysing>(new Map());
+  const [analysingId, setAnalysingId] = useState<string | null>(null);
+  const [analysingCheck, setAnalysingCheck] = useState(0);
+  useEffect(() => {
+    if (state === NOT_LOADED) return;
+    const { tracked, shown, until } = analysing(analysingRef.current, state.captures, Date.now());
+    analysingRef.current = tracked;
+    setAnalysingId(shown);
+    if (until === null) return;
+    const timer = window.setTimeout(() => setAnalysingCheck((n) => n + 1), until - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [state, analysingCheck]);
+  const dismissAnalysing = () => {
+    analysingRef.current = hideAnalysing(analysingRef.current);
+    setAnalysingCheck((n) => n + 1);
+  };
   useEffect(() => {
     if (!captureQueue.length || captureNavigationError) return;
     if (compact && !(editing || staged || finishing || enlarged || captureReviewId)) {
@@ -1680,6 +1698,7 @@ function App() {
       )}
     </div>}
     {sophiePopup}
+    <DamOverlay open={!!analysingId && !captureReviewId} onDismiss={dismissAnalysing} />
     {reviewingCapture && <CaptureReview key={reviewingCapture.id} capture={reviewingCapture} review={reviewingCapture.review ?? null} onClose={closeCaptureReview} onChanged={refresh} onRegistered={(result) => setCaptureNotice(result)} onOpenImage={openOriginal} />}
     {enlargedView}
     {!!captureQueue.length && !captureReviewId && <div role="status" className="absolute bottom-3 left-1/2 z-50 flex max-w-[94%] -translate-x-1/2 items-start gap-2 rounded-md border border-amber-600/40 bg-popup px-3 py-2 text-sm shadow-xl">
