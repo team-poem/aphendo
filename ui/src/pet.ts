@@ -1,5 +1,5 @@
 import { API, type Capture } from "./api";
-import { CLICK_ACTION, clickNag, forEnabled, reactions, type Reaction } from "./pet-rules";
+import { CLICK_ACTION, clickNag, forEnabled, reactions, updateReaction, type Reaction } from "./pet-rules";
 import { captureReactions, currentCaptureReaction, reactionTarget } from "./pet-capture";
 import { blob } from "./pet-art";
 import { CHARACTERS, PET_KEY, readPet, type Character } from "./pet-settings";
@@ -247,7 +247,8 @@ addEventListener("keydown", (event) => {
   event.preventDefault();
   hideBubble();
 });
-bubble.addEventListener("click", async () => {
+const subject = (r: Reaction) => (r.action === "update" ? "업데이트" : r.captureId ? "캡처" : "업무");
+async function openActive() {
   const reaction = activeReaction;
   const target = reaction && reactionTarget(reaction);
   if (!reaction || !target || opening) return;
@@ -255,7 +256,7 @@ bubble.addEventListener("click", async () => {
   openFailed = false;
   bubble.dataset.failed = "false";
   bubble.disabled = true;
-  bubbleAction.textContent = reaction.captureId ? "캡처를 여는 중…" : "업무를 여는 중…";
+  bubbleAction.textContent = `${subject(reaction)}를 여는 중…`;
   scheduleBubbleHide();
   try {
     await tauri.core.invoke(target.command, target.args);
@@ -267,11 +268,12 @@ bubble.addEventListener("click", async () => {
     bubble.disabled = false;
     bubble.dataset.failed = "true";
     bubbleAction.textContent = "열지 못했어요. 눌러서 다시 시도";
-    bubble.title = `${reaction.captureId ? "캡처" : "업무"} 열기 재시도 · Esc로 알림 닫기`;
+    bubble.title = `${subject(reaction)} 열기 재시도 · Esc로 알림 닫기`;
     // Keep this exact target available for retry instead of silently losing the notification.
     scheduleBubbleHide();
   }
-});
+}
+bubble.addEventListener("click", openActive);
 
 function pump() {
   if (speaking) return;
@@ -295,7 +297,8 @@ function pump() {
 
   bubbleText.textContent = r.line;
   const openable = !!reactionTarget(r);
-  bubbleAction.textContent = r.captureId
+  bubbleAction.textContent = r.action === "update" ? ""
+    : r.captureId
     ? (r.capturePhase === "awaiting_review" ? "검토하고 등록하기 →" : "캡처 보기 →")
     : openable ? (r.todoIds.length === 1 ? "업무 상세 보기 →" : `관련 업무 ${r.todoIds.length}개 보기 →`) : "";
   bubble.dataset.openable = String(openable);
@@ -303,7 +306,7 @@ function pump() {
   bubble.disabled = !openable;
   bubble.tabIndex = openable ? 0 : -1;
   bubble.setAttribute("aria-hidden", "false");
-  bubble.title = openable ? `${r.line}\n눌러서 ${r.captureId ? "캡처 확인" : "저장된 업무 보기"} · Esc로 닫기` : r.line;
+  bubble.title = openable ? `${r.line}\n눌러서 ${r.action === "update" ? "업데이트 열기" : r.captureId ? "캡처 확인" : "저장된 업무 보기"} · Esc로 닫기` : r.line;
   const cx = el.offsetLeft + el.offsetWidth / 2;
   const left = Math.max(8, Math.min(innerWidth - 8 - bubble.offsetWidth, cx - bubble.offsetWidth / 2));
   bubble.style.left = `${left}px`;
@@ -358,6 +361,21 @@ async function poll() {
 poll();
 setInterval(poll, 5000);
 
+const UPDATE_CHECK_MS = 3 * 60 * 60_000;
+async function checkUpdate() {
+  try {
+    const version = (await tauri.core.invoke("check_update")) as string | null;
+    const r = updateReaction(version, localDay(), seen, settings.characters);
+    if (!r) return;
+    seen.add(r.key);
+    queue.unshift(r);
+    if (queue.length > 6) seen.delete(queue.pop()!.key);
+    pump();
+  } catch {}
+}
+checkUpdate();
+setInterval(checkUpdate, UPDATE_CHECK_MS);
+
 let press: { x: number; y: number; el: HTMLElement } | null = null;
 row.addEventListener("pointerdown", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>(".pet");
@@ -379,6 +397,7 @@ row.addEventListener("pointermove", (e) => {
   }, 1200);
 });
 function clicked(c: Character) {
+  if (activeReaction?.action === "update" && activeReaction.character === c) return void openActive();
   const action = CLICK_ACTION[c];
   if (action === "chat") return void tauri.core.invoke("open_sophie").catch(() => {});
   if (action === "open") return void tauri.core.invoke("show_main").catch(() => {});

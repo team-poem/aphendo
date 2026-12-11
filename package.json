@@ -7,7 +7,7 @@
     "build": "tsc -p ui && vite build ui",
     "tauri": "tauri",
     "icons": "node scripts/generate-icons.mjs",
-    "test": "node ui/src/crop.test.ts && node ui/src/pet-rules.test.ts && node ui/src/pet-navigation.test.ts && node ui/src/history.test.ts && node ui/src/projects.test.ts && node ui/src/draft.test.ts && node ui/src/sophie-state.test.ts && node ui/src/holidays.test.ts && node ui/src/minimize.test.ts && node ui/src/calendar-view.test.ts && node ui/src/weekly-done.test.ts && node ui/src/capture-review-state.test.ts && node ui/src/completion-status.test.ts && node ui/src/pet-capture.test.ts && node ui/src/due-time.test.ts",
+    "test": "node ui/src/crop.test.ts && node ui/src/pet-rules.test.ts && node ui/src/pet-navigation.test.ts && node ui/src/history.test.ts && node ui/src/projects.test.ts && node ui/src/draft.test.ts && node ui/src/sophie-state.test.ts && node ui/src/holidays.test.ts && node ui/src/minimize.test.ts && node ui/src/calendar-view.test.ts && node ui/src/weekly-done.test.ts && node ui/src/capture-review-state.test.ts && node ui/src/completion-status.test.ts && node ui/src/pet-capture.test.ts && node ui/src/due-time.test.ts && node ui/src/pet-update.test.ts",
     "test:release": "node --test scripts/release-signing.test.mjs"
   },
   "devDependencies": {
