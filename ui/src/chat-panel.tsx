@@ -4,6 +4,7 @@ import { API } from "./api";
 import { cn } from "@/lib/utils";
 import { usePet } from "./use-pet";
 import { useLayer } from "./layer";
+import { isSendKey } from "./send-key";
 import { blob } from "./pet-art";
 import { CHARACTERS, CHARACTER_LABEL, type Character } from "./pet-settings";
 import type { Todo } from "./todo-detail";
@@ -171,10 +172,10 @@ export function ChatPanel({ open, onClose, todos, selectedId }: { open: boolean;
               rows={2}
               className={cn(field, "min-w-0 flex-1 resize-none")}
               aria-label="캐릭터에게 보낼 말"
-              placeholder="메시지 (Ctrl+Enter 보내기)"
+              placeholder="메시지"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), send())}
+              onKeyDown={(e) => isSendKey(e) && (e.preventDefault(), send())}
             />
             <button type="submit" disabled={!draft.trim()} className="press-squash shrink-0 self-end rounded-sm bg-orange-500 p-2 text-[#fff] hover:bg-orange-600 disabled:opacity-40" title="보내기" aria-label="보내기">
               <Send size={15} />
