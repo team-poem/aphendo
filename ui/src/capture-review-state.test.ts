@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { registrationItems, registrationProblem, reviewForm, sameReviewItems } from "./capture-review-state.ts";
+import type { Capture, CaptureStatus } from "./api";
+import { arrivedReviews, registrationItems, registrationProblem, reviewForm, sameReviewItems } from "./capture-review-state.ts";
 
 const original = [
   { id: "first", selected: true, title: "  계획서 제출  ", due: null, sender: null, contact: null, method: null, detail: null, priority: 0, repeat: null },
@@ -36,3 +37,19 @@ assert.equal(registrationItems(timed)[0].due_time, "14:00", "the extracted time 
 assert.ok(!("with_time" in registrationItems(timed)[0]), "the checkbox itself is not sent");
 assert.equal(registrationItems([{ ...timed[0], with_time: false }])[0].due_time, null, "unchecking registers without a time");
 assert.equal(registrationItems([{ ...timed[0], due: null }])[0].due_time, null, "no date, no time");
+
+const capture = (id: string, status: CaptureStatus): Capture => ({ id, image: `${id}.png`, status, created_at: "2026-12-11T00:00:00Z" });
+const reviewing = (id: string) => capture(id, { kind: "awaiting_review" });
+const start = arrivedReviews(null, [reviewing("old"), capture("done", { kind: "done", added: 1 })]);
+assert.deepEqual(start.arrived, [], "reviews already waiting when the app starts are not opened");
+const extracting = arrivedReviews(start.observed, [reviewing("old"), capture("new", { kind: "running" })]);
+assert.deepEqual(extracting.arrived, [], "a capture still being read opens nothing");
+const ready = arrivedReviews(extracting.observed, [reviewing("old"), reviewing("new")]);
+assert.deepEqual(ready.arrived, ["new"], "the capture whose extraction just finished opens once");
+const polled = arrivedReviews(ready.observed, [reviewing("old"), reviewing("new")]);
+assert.deepEqual(polled.arrived, [], "later polls (including after the user closes the review) do not reopen it");
+assert.deepEqual(arrivedReviews(null, []).arrived, [], "an empty first snapshot opens nothing");
+assert.deepEqual(arrivedReviews(new Set(), [reviewing("fast")]).arrived, ["fast"], "a capture uploaded after an empty start opens when ready, even if its running phase was never polled");
+const retried = arrivedReviews(arrivedReviews(polled.observed, [reviewing("old"), capture("new", { kind: "running" })]).observed, [reviewing("old"), reviewing("new")]);
+assert.deepEqual(retried.arrived, ["new"], "a retried capture that reaches review again is a new result and opens again");
+console.log("capture review form and arrival ok");
