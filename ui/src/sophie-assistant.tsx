@@ -30,7 +30,6 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
   const { looks } = usePet();
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [draft, setDraft] = useState("");
-  const [useAi, setUseAi] = useState(false);
   const [context, setContext] = useState<string[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [sourceError, setSourceError] = useState("");
@@ -85,7 +84,7 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
     try {
       const response = await fetch(`${API}/api/assistant/sophie`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ message, history, todo_ids: context, use_ai: useAi, today: localToday() }),
+        body: JSON.stringify({ message, history, todo_ids: context, use_ai: true, today: localToday() }),
       });
       if (!response.ok) throw new Error(response.status === 400 ? "입력 내용을 확인하고 다시 보내주세요." : "답변을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
       const body = readSophieReply(await response.json());
@@ -135,11 +134,9 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
         <button type="button" className="sophie-icon" title="닫기 (Esc)" aria-label="모찌 닫기" onClick={onClose}><X size={19} /></button>
       </header>
 
-      <div className="sophie-scope">
-        <label><input type="checkbox" checked={useAi} onChange={(event) => setUseAi(event.target.checked)} />AI 답변 사용</label>
-        <p>{useAi ? "관련 업무·메모·프로젝트 기록과 최근 대화를 설정된 AI 서버로 보내 답변과 초안을 만듭니다." : "앱에 저장된 업무를 조회합니다. 추천·메일 초안은 AI 답변을 켜고 요청하세요."}</p>
-        {context.length > 0 && <div className="sophie-context">현재 대화: 관련 업무 {context.length}개 <button type="button" onClick={() => setContext([])}>전체 업무에서 다시 찾기</button></div>}
-      </div>
+      {context.length > 0 && <div className="sophie-scope">
+        <div className="sophie-context">현재 대화: 관련 업무 {context.length}개 <button type="button" onClick={() => setContext([])}>전체 업무에서 다시 찾기</button></div>
+      </div>}
 
       <div ref={log} className="sophie-log" aria-live="polite" aria-busy={sending}>
         {!turns.length && <div className="sophie-welcome"><h2>어떤 일을 함께 살펴볼까요?</h2><p>찾은 업무를 열어 확인하고,<br />대화를 이어서 다음 할 일까지 정리해보세요.</p>
