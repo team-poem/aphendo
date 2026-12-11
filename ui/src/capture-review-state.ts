@@ -1,10 +1,13 @@
 import type { CaptureReviewItem } from "./api";
+import { savedDueTime } from "./due-time.ts";
 
 /** Form values never infer a deadline from the capture date or the current day. */
 export function reviewForm(items: CaptureReviewItem[]): CaptureReviewItem[] {
   return items.map((item) => ({
     ...item,
     due: item.due || null,
+    due_time: item.due_time ?? null,
+    with_time: item.with_time ?? true,
     sender: item.sender ?? "",
     contact: item.contact ?? "",
     method: item.method ?? "",
@@ -15,14 +18,19 @@ export function reviewForm(items: CaptureReviewItem[]): CaptureReviewItem[] {
 /** Compare persisted form content independently of optional-field and JSON property ordering. */
 export function sameReviewItems(left: CaptureReviewItem[], right: CaptureReviewItem[]): boolean {
   const values = (items: CaptureReviewItem[]) => reviewForm(items).map((item) => [
-    item.id, item.selected, item.title, item.due, item.sender, item.contact, item.method, item.detail, item.priority, item.repeat,
+    item.id, item.selected, item.title, item.due, item.due_time, item.sender, item.contact, item.method, item.detail, item.priority, item.repeat,
   ]);
   return JSON.stringify(values(left)) === JSON.stringify(values(right));
 }
 
+/** An item as the server stores it: the 시간 포함 choice is applied to `due_time` and not sent itself. */
+export function wireItem({ with_time, ...item }: CaptureReviewItem): CaptureReviewItem {
+  return { ...item, due: item.due || null, due_time: savedDueTime(item.due, item.due_time, with_time ?? true) };
+}
+
 /** Only checked drafts can become tasks; unselected drafts remain outside this request. */
 export function registrationItems(items: CaptureReviewItem[]): CaptureReviewItem[] {
-  return items.filter((item) => item.selected).map((item) => ({ ...item, title: item.title.trim(), due: item.due || null }));
+  return items.filter((item) => item.selected).map((item) => ({ ...wireItem(item), title: item.title.trim() }));
 }
 
 export function registrationProblem(items: CaptureReviewItem[]): string | null {

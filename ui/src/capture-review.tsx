@@ -3,7 +3,9 @@ import { Check, ChevronRight, LoaderCircle, Maximize2, Minus, Plus, RotateCcw, X
 import { API, imageUrl, type Capture, type CaptureRegistrationResult, type CaptureReview as CaptureReviewData, type CaptureReviewItem } from "./api";
 import { cn } from "@/lib/utils";
 import { useLayer } from "./layer";
-import { registrationItems, registrationProblem, reviewForm, sameReviewItems } from "./capture-review-state";
+import { registrationItems, registrationProblem, reviewForm, sameReviewItems, wireItem } from "./capture-review-state";
+import { dueWithTime } from "./due-time";
+import { DueTimeRow } from "./todo-detail";
 
 const input = "mt-1 w-full rounded-md border border-white/[0.14] bg-white/[0.03] px-2.5 py-2 text-sm text-white outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500/30 disabled:opacity-60";
 const button = "rounded-md border border-white/[0.14] px-3 py-2 text-sm text-white/80 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40";
@@ -120,7 +122,7 @@ export function CaptureReview({ capture, review, onClose, onChanged, onRegistere
     await perform("saving", async () => {
       // Resolve an earlier lost response first, even when the user has edited the form again.
       if (pendingSave.current) await persistDraft(pendingSave.current);
-      await persistDraft({ revision: revision.current, items: items.map((item) => ({ ...item })) });
+      await persistDraft({ revision: revision.current, items: items.map(wireItem) });
       onChanged();
       onClose();
     });
@@ -272,7 +274,7 @@ export function CaptureReview({ capture, review, onClose, onChanged, onRegistere
                       </label>
                       <button type="button" aria-pressed={active?.id === item.id} className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left" onClick={() => setActiveId(item.id)}>
                         <span className="min-w-0 flex-1"><span className="block truncate text-sm">{item.title || `업무 ${index + 1} · 내용 확인 필요`}</span>
-                          <span className={cn("mt-0.5 block text-[11px]", item.due ? "text-white/45" : "text-orange-300 light:text-orange-700")}>{item.due ? `마감 ${item.due}` : "마감일 확인 필요"}</span></span><ChevronRight size={14} className="shrink-0 text-white/35" />
+                          <span className={cn("mt-0.5 block text-[11px]", item.due ? "text-white/45" : "text-orange-300 light:text-orange-700")}>{item.due ? `마감 ${dueWithTime(item.due, wireItem(item).due_time)}` : "마감일 확인 필요"}</span></span><ChevronRight size={14} className="shrink-0 text-white/35" />
                       </button>
                     </div>)}
                   </div>
@@ -289,6 +291,8 @@ export function CaptureReview({ capture, review, onClose, onChanged, onRegistere
                       {active.due && <button type="button" disabled={locked} className={cn(button, "mt-1 shrink-0 text-xs")} onClick={() => update(active.id, { due: null })}>마감 없음</button>}</div>
                     {!active.due && <span className="mt-1.5 block text-[11px] leading-relaxed text-white/50">원본에서 기한을 확인해 주세요. 비워 두면 마감 없이 등록됩니다.</span>}
                   </label>
+                  <DueTimeRow inputClass={input} disabled={locked || !active.due} include={active.with_time ?? true} time={active.due_time ?? ""}
+                    onChange={(include, time) => update(active.id, { with_time: include, due_time: time || null })} />
                   {field({ key: "detail", label: "비고", rows: 3 })}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-xs text-white/65">반복<select className={input} disabled={locked} value={active.repeat ?? ""} onChange={(event) => update(active.id, { repeat: (event.target.value || null) as CaptureReviewItem["repeat"] })}>

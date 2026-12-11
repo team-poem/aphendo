@@ -198,7 +198,7 @@ impl Fake {
         Ok(CallToolResult::structured(serde_json::json!({ "todos": [
             { "title": "정보보안 서약서 제출", "due": d(-1), "detail": "인사팀 메일 회신" },
             { "title": "연말정산 서류 업로드", "due": d(0), "detail": "홈택스 PDF" },
-            { "title": "부서 워크숍 참석 여부 회신", "due": d(2), "detail": null },
+            { "title": "부서 워크숍 참석 여부 회신", "due": d(2), "due_time": "14:00", "detail": null },
             { "title": format!("법정의무교육 이수 ({n})"), "due": d(20), "detail": "온라인 4시간" },
             { "title": "사내 동호회 신청", "due": null, "detail": null }
         ]})))

@@ -134,3 +134,64 @@ async fn capture_review_http_discard_is_explicit_and_empty_selection_keeps_the_d
         }
     }
 }
+
+#[tokio::test]
+async fn capture_due_time_registers_with_its_date_and_is_dropped_without_one() {
+    let dir = std::env::temp_dir().join(format!("capture-due-time-{}", new_id()));
+    let store = Store::open(&dir).unwrap();
+    let capture = store.create_capture(new_id(), "fixture.png".into()).unwrap();
+    let from_server: Vec<ExtractedTodo> = serde_json::from_value(json!([
+        { "title": "시간 있는 회의", "due": "2026-12-15", "due_time": "14:00", "detail": null },
+        { "title": "날짜 없는 시간", "due": null, "due_time": "09:30", "detail": null },
+        { "title": "구버전 서버 응답", "due": "2026-12-16", "detail": null },
+    ])).unwrap();
+    store.stage_review(&capture.id, from_server).unwrap();
+    drop(store);
+    let app = crate::router(dir.clone()).unwrap();
+    let review = state(&app).await["captures"][0]["review"].clone();
+    assert_eq!(review["items"][0]["due_time"], "14:00", "the review dialog receives the extracted time");
+    let (status, result) = send(&app, Method::POST, &format!("/api/captures/{}/review", capture.id), review).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let todos = state(&app).await["todos"].clone();
+    let time_of = |title: &str| todos.as_array().unwrap().iter().find(|t| t["title"] == title).unwrap()["due_time"].clone();
+    assert_eq!(time_of("시간 있는 회의"), "14:00");
+    assert!(time_of("날짜 없는 시간").is_null(), "a time without a date is not kept");
+    assert!(time_of("구버전 서버 응답").is_null(), "a server without due_time still registers");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn todo_api_round_trips_due_time_and_clears_it_with_the_date() {
+    let dir = std::env::temp_dir().join(format!("todo-due-time-{}", new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("store.json"), json!({ "captures": [], "todos": [
+        { "id": "old", "capture_id": "", "title": "시간 필드 이전 할일", "due": "2026-12-01", "detail": null, "done": false, "created_at": "2026-11-01T00:00:00Z" }
+    ]}).to_string()).unwrap();
+    let app = crate::router(dir.clone()).unwrap();
+    assert!(state(&app).await["todos"][0]["due_time"].is_null(), "data saved before due_time loads");
+
+    let (status, created) = send(&app, Method::POST, "/api/todos", json!({ "title": "보고서 제출", "due": "2026-12-15", "due_time": "14:00" })).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["due_time"], "14:00");
+    let uri = format!("/api/todos/{}", created["id"].as_str().unwrap());
+    let todo = |s: Value| s["todos"].as_array().unwrap().iter().find(|t| t["id"] == created["id"]).unwrap().clone();
+    let patch = |body: Value| { let (app, uri) = (app.clone(), uri.clone()); async move { assert!(send(&app, Method::PATCH, &uri, body).await.0.is_success()) } };
+
+    patch(json!({ "due_time": "09:05:00" })).await;
+    assert_eq!(todo(state(&app).await)["due_time"], "09:05");
+    patch(json!({ "title": "보고서 제출 (수정)" })).await;
+    assert_eq!(todo(state(&app).await)["due_time"], "09:05", "an absent due_time is left alone");
+    patch(json!({ "due_time": null })).await;
+    assert!(todo(state(&app).await)["due_time"].is_null(), "unchecking 시간 포함 saves without a time");
+    patch(json!({ "due_time": "18:00" })).await;
+    patch(json!({ "due": null })).await;
+    let cleared = todo(state(&app).await);
+    assert!(cleared["due"].is_null() && cleared["due_time"].is_null(), "clearing the date clears its time: {cleared}");
+    patch(json!({ "due_time": "10:00" })).await;
+    assert!(todo(state(&app).await)["due_time"].is_null(), "a time cannot be set on an undated todo");
+
+    let (status, dateless) = send(&app, Method::POST, "/api/todos", json!({ "title": "날짜 없음", "due_time": "14:00" })).await;
+    assert_eq!(status, StatusCode::CREATED, "{dateless}");
+    assert!(dateless["due_time"].is_null());
+    let _ = std::fs::remove_dir_all(&dir);
+}

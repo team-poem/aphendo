@@ -99,6 +99,7 @@ export function TodoRow({ t, variant }: { t: Todo; variant?: "dense" | "agenda" 
               </span>
             )}
             {!dense && !t.done && t.due && <DDay due={t.due} />}
+            {!dense && !t.done && t.due && t.due_time && <span className="text-xs tabular-nums">{t.due_time}</span>}
             {dense && overdue && (
               <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-red-300 light:text-red-700">
                 <AlertTriangle size={11} aria-hidden />
