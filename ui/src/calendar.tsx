@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek } from "date-fns";
+import { addDays, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek } from "date-fns";
 import { ko } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -233,18 +232,16 @@ export function DayBoard({ selected, byDay, onDay, onAdd }: { selected: Date; by
 }
 
 /** The small month in the side panel. Pages on its own and follows the main view when that moves. */
-export function MiniCalendar({ anchor, byDay, onPick }: { anchor: Date; byDay: ByDay; onPick: (d: Date) => void }) {
-  const [month, setMonth] = useState(() => startOfMonth(anchor));
-  useEffect(() => setMonth(startOfMonth(anchor)), [anchor.getTime()]);
+export function MiniCalendar({ month, selected, byDay, onPick, onMonth }: { month: Date; selected: Date; byDay: ByDay; onPick: (d: Date) => void; onMonth: (amount: number) => void }) {
   const btn = "rounded p-1 text-white/60 hover:bg-white/10 hover:text-white";
   return (
     <div className="px-3 pt-3">
       <div className="mb-1 flex items-center">
         <h2 className="flex-1 text-base font-semibold">{format(month, "yyyy년 M월")}</h2>
-        <button type="button" className={btn} aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))}>
+        <button type="button" className={btn} aria-label="이전 달" onClick={() => onMonth(-1)}>
           <ChevronLeft size={16} />
         </button>
-        <button type="button" className={btn} aria-label="다음 달" onClick={() => setMonth(addMonths(month, 1))}>
+        <button type="button" className={btn} aria-label="다음 달" onClick={() => onMonth(1)}>
           <ChevronRight size={16} />
         </button>
       </div>
@@ -267,7 +264,7 @@ export function MiniCalendar({ anchor, byDay, onPick }: { anchor: Date; byDay: B
               className={cn(
                 "relative mx-auto flex size-7 items-center justify-center rounded-full tabular-nums hover:bg-white/10",
                 !isSameMonth(day, month) && "opacity-40",
-                isToday(day) ? "bg-orange-500 font-semibold text-[#fff] hover:bg-orange-600" : isSameDay(day, anchor) ? "bg-white/15 font-semibold" : toneText(day, "text-white/80"),
+                isToday(day) ? "bg-orange-500 font-semibold text-[#fff] hover:bg-orange-600" : isSameDay(day, selected) ? "bg-white/15 font-semibold" : toneText(day, "text-white/80"),
               )}
             >
               {format(day, "d")}
