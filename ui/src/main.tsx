@@ -1547,7 +1547,7 @@ function App() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
         {tauri && (
-          <button className={cn(iconBtn, petOn && "bg-orange-500/15 text-orange-300 light:text-orange-700")} title={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-label={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-pressed={petOn} onClick={togglePet}>
+          <button className={cn(iconBtn, petOn ? "bg-pink-500/15 text-pink-300 light:text-pink-600" : "text-pink-300/60 light:text-pink-500/80")} title={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-label={petOn ? "Pet 숨기기" : "Pet 보이기"} aria-pressed={petOn} onClick={togglePet}>
             <PawPrint size={17} />
           </button>
         )}
