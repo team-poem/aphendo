@@ -4,6 +4,7 @@ import { API } from "./api";
 import { useLayer } from "./layer";
 import { blob } from "./pet-art";
 import { usePet } from "./use-pet";
+import { isSendKey } from "./send-key";
 import type { Todo } from "./todo-detail";
 import { conversationHistory, localToday, readSophieReply, type ConversationTurn, type SophieSuggestion } from "./sophie-state";
 import "./sophie.css";
@@ -167,8 +168,8 @@ export function SophieAssistant({ open = true, onClose, onOpenTodo, onReviewSugg
 
       {(sourceError || actionError) && <div className="sophie-footer-error" role="alert">{actionError || sourceError}{sourceError && !actionError && <button type="button" onClick={() => void refreshSources()}>업무 다시 확인</button>}</div>}
       <form className="sophie-compose" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        <div className="sophie-compose-field"><textarea ref={composer} data-autofocus rows={2} maxLength={4000} aria-label="모찌에게 질문" placeholder="업무를 물어보거나, 이어서 질문하세요" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} /><button type="submit" aria-label="질문 보내기" disabled={sending || !draft.trim()}><ArrowUp size={19} /></button></div>
-        <p>Ctrl+Enter로 보내기 · 업무는 등록안에서 저장해야 반영됩니다.</p>
+        <div className="sophie-compose-field"><textarea ref={composer} data-autofocus rows={2} maxLength={4000} aria-label="모찌에게 질문" placeholder="업무를 물어보거나, 이어서 질문하세요" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (isSendKey(event)) { event.preventDefault(); void send(); } }} /><button type="submit" aria-label="질문 보내기" disabled={sending || !draft.trim()}><ArrowUp size={19} /></button></div>
+        <p>Enter로 보내기 ·업무는 등록안에서 저장해야 반영됩니다.</p>
       </form>
     </ActiveLayer>}
   </section>;
