@@ -2,6 +2,7 @@
 # Usage: scripts/release.sh 0.2.1 "바뀐 점 한 줄"
 # Builds the signed Windows installer on this Mac, then publishes it with latest.json as a GitHub
 # release. Installed apps read releases/latest/download/latest.json and offer the update.
+# A universal macOS dmg ships beside it; it is ad-hoc signed and not in latest.json, so Macs don't auto-update.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 v=${1:?version, e.g. 0.2.1}
@@ -33,7 +34,12 @@ node scripts/release-signing.mjs prepare "$dir/$exe" "$notes"
 # The bare app binary runs without installing; offered beside the installer for trying the app on the spot.
 cp target/x86_64-pc-windows-msvc/release/capture-todo.exe "$dir/$portable"
 
+macdir=target/universal-apple-darwin/release/bundle/dmg
+dmg="${exe%_x64-setup.exe}_universal.dmg"
+rm -f "$macdir/$dmg"
+pnpm tauri build --target universal-apple-darwin --bundles dmg --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
+
 git diff --quiet || git commit -qam "release: v$v"
 git tag "v$v"
 git push -q origin HEAD "v$v"
-gh release create "v$v" "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json" "$dir/$portable" --repo "$repo" --title "v$v" --notes "${notes:-v$v}" --verify-tag
+gh release create "v$v" "$dir/$exe" "$dir/$exe.sig" "$dir/latest.json" "$dir/$portable" "$macdir/$dmg" --repo "$repo" --title "v$v" --notes "${notes:-v$v}" --verify-tag
