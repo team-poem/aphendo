@@ -9,6 +9,8 @@ export type Reaction = {
   /** A capture notification opens its saved original or review, rather than choosing an unrelated task. */
   captureId?: string;
   capturePhase?: "queued" | "running" | "awaiting_review" | "done" | "failed";
+  /** Clicking opens the main window at the update section of settings. */
+  action?: "update";
 };
 
 const OVERDUE_PER_POLL = 3;
@@ -91,6 +93,15 @@ export function reactions(prev: Todo[] | null, next: Todo[], today: string, seen
   }
 
   return out;
+}
+
+/** sophie, the assistant, announces a newer release; a hidden speaker hands it to the next shown one, blunt norty last. Once per version per day. */
+const UPDATE_SPEAKERS: Character[] = ["sophie", "eaty", "weaty", "norty"];
+export function updateReaction(version: string | null, today: string, seen: ReadonlySet<string>, enabled: Record<Character, boolean>): Reaction | null {
+  const key = `update:${version}:${today}`;
+  const character = UPDATE_SPEAKERS.find((c) => enabled[c]);
+  if (!version || !character || seen.has(key)) return null;
+  return { character, key, line: `새 버전 v${version} 나왔어요! 눌러서 업데이트`, todoIds: [], action: "update" };
 }
 
 export const forEnabled = (rs: Reaction[], enabled: Record<Character, boolean>) => rs.filter((r) => enabled[r.character]);

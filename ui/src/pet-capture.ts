@@ -40,6 +40,7 @@ export function currentCaptureReaction(reaction: Reaction, captures: readonly Ca
 }
 
 export function reactionTarget(reaction: Reaction): { command: string; args: object } | null {
+  if (reaction.action === "update") return { command: "open_update", args: {} };
   if (reaction.captureId) return { command: "open_capture_review", args: { captureId: reaction.captureId } };
   if (reaction.todoIds.length) return { command: "open_pet_todos", args: { todoIds: reaction.todoIds } };
   return null;

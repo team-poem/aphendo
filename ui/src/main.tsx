@@ -874,6 +874,8 @@ function App() {
   const [dragging, setDragging] = useState(false);
   const [config, setConfig] = useState<ConfigView | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Set by the pet's update notice: settings open straight at a fresh update check.
+  const [updateFocus, setUpdateFocus] = useState(false);
   const [petOn, setPetOn] = useState(() => readPet().visible);
   const togglePet = () => {
     const visible = !petOn;
@@ -1019,12 +1021,21 @@ function App() {
     if (!tauri) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    tauri.event.listen("open-page", (e) => { if (e.payload === "weekly") setPage("weekly"); }).then((stop) => {
+    tauri.event.listen("open-page", (e) => {
+      if (e.payload === "weekly") setPage("weekly");
+      if (e.payload === "update") {
+        setSettingsOpen(true);
+        setUpdateFocus(true);
+      }
+    }).then((stop) => {
       if (disposed) stop();
       else unlisten = stop;
     }).catch(() => {});
     return () => { disposed = true; unlisten?.(); };
   }, []);
+  useEffect(() => {
+    if (updateFocus && compact) compactMode(false);
+  }, [updateFocus, compact]);
   const [lastOpenedId, setLastOpenedId] = useState<string>();
   useEffect(() => {
     if (editing) setLastOpenedId(editing);
@@ -1648,7 +1659,7 @@ function App() {
       )}
       {detail}
       {finish}
-      {settingsOpen && <Settings config={config} theme={theme} onTheme={setTheme} onClose={() => setSettingsOpen(false)} onSaved={setConfig} />}
+      {settingsOpen && <Settings config={config} theme={theme} onTheme={setTheme} onClose={() => { setSettingsOpen(false); setUpdateFocus(false); }} onSaved={setConfig} focusUpdate={updateFocus} />}
       {evidence}
       {trashOpen && <Trash items={trashItems} onRestore={(ids) => changeTrash("restore", ids)} onPurge={(ids) => changeTrash("purge", ids)} onClose={() => setTrashOpen(false)} />}
       {extras.chat && <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} todos={state.todos} selectedId={lastOpenedId} />}
